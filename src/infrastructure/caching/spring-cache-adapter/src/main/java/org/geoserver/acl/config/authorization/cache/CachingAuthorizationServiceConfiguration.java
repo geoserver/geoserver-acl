@@ -4,23 +4,17 @@
  */
 package org.geoserver.acl.config.authorization.cache;
 
-import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.AsyncCache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import java.time.Duration;
 import java.time.format.DateTimeParseException;
-import java.util.Optional;
-import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.Executor;
 import lombok.extern.slf4j.Slf4j;
-import org.geoserver.acl.authorization.AccessInfo;
-import org.geoserver.acl.authorization.AccessRequest;
-import org.geoserver.acl.authorization.AccessSummary;
-import org.geoserver.acl.authorization.AccessSummaryRequest;
-import org.geoserver.acl.authorization.AdminAccessInfo;
-import org.geoserver.acl.authorization.AdminAccessRequest;
 import org.geoserver.acl.authorization.AuthorizationService;
 import org.geoserver.acl.authorization.cache.CachingAuthorizationService;
 import org.springframework.beans.factory.BeanInitializationException;
-import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.ListableBeanFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.caffeine.CaffeineCacheManager;
 import org.springframework.context.annotation.Bean;
@@ -32,34 +26,64 @@ import org.springframework.core.env.PropertyResolver;
  * Contributes:
  * <ul>
  * <li> {@link CachingAuthorizationService}
+ * <li> {@link AuthorizationCaches}, registered in the {@link CaffeineCacheManager} if there is one
  * </ul>
  * Requires:
  * <ul>
  * <li> Optional: {@link CacheManager}
  * </ul>
+ *
+ * <p>The executor of the loads is not a bean: Spring Boot leaves out its own task executor when the context holds
+ * an {@link Executor} bean.
+ *
  * @since 2.0
  */
 @Configuration
 @Slf4j(topic = "org.geoserver.acl.config.application.cache")
 public class CachingAuthorizationServiceConfiguration {
 
+    private static final String TTL_PROPERTY = "geoserver.acl.client.cache.ttl";
     private static final Duration DEFAULT_CACHE_TTL = Duration.ofSeconds(30);
+    private static final long MAX_ENTRIES = 10_000;
 
     @Bean
     @Primary
     CachingAuthorizationService cachingAuthorizationService(
             AuthorizationService delegate,
-            ConcurrentMap<AccessRequest, AccessInfo> authorizationCache,
-            ConcurrentMap<AdminAccessRequest, AdminAccessInfo> adminAuthorizationCache,
-            ConcurrentMap<AccessSummaryRequest, AccessSummary> viewablesCache) {
+            AuthorizationCaches aclAuthorizationCaches,
+            PropertyResolver propertyResolver) {
 
-        return new CachingAuthorizationService(delegate, authorizationCache, adminAuthorizationCache, viewablesCache);
+        Executor loadExecutor = loadExecutor(propertyResolver);
+        return new CachingAuthorizationService(
+                delegate,
+                aclAuthorizationCaches.dataAccess(),
+                aclAuthorizationCaches.adminAccess(),
+                aclAuthorizationCaches.summaries(),
+                loadExecutor);
+    }
+
+    @Bean
+    AuthorizationCaches aclAuthorizationCaches(ListableBeanFactory beanFactory, PropertyResolver propertyResolver) {
+        Duration ttl = expireAfterWrite(beanFactory, propertyResolver);
+        return new AuthorizationCaches(newCache(ttl), newCache(ttl), newCache(ttl));
+    }
+
+    @Bean
+    static CaffeineCacheManagerRegistrar aclCaffeineCacheManagerRegistrar(
+            ObjectProvider<AuthorizationCaches> aclAuthorizationCaches) {
+        return new CaffeineCacheManagerRegistrar(aclAuthorizationCaches);
+    }
+
+    private static Executor loadExecutor(PropertyResolver propertyResolver) {
+        String mode = propertyResolver.getProperty(LoadExecutors.EXECUTOR_PROPERTY, "auto");
+        int poolSize = propertyResolver.getProperty(
+                LoadExecutors.POOL_SIZE_PROPERTY, Integer.class, LoadExecutors.defaultPoolSize());
+        return LoadExecutors.create(mode, poolSize);
     }
 
     /**
-     * Defines the ACL Auth cache time-to-live from the {@code geoserver.acl.client.cache.ttl}
-     * config property, which only applies if there's no {@link CacheManager} in the application
-     * context or if it's not a {@link CaffeineCacheManager}.
+     * The time-to-live of the ACL caches, from the {@code geoserver.acl.client.cache.ttl} property, or none if there
+     * is a {@link CaffeineCacheManager} in the application context.
      *
      * <p>The {@code geoserver.acl.client.cache.ttl} expects a {@link Duration} string, for example:
      *
@@ -74,82 +98,58 @@ public class CachingAuthorizationServiceConfiguration {
      * </pre>
      *
      * Defaults to 30 seconds otherwise.
+     *
+     * @return the time-to-live, or {@code null} for none
      */
-    @Bean
-    Duration aclAuthCacheTTL(Optional<CacheManager> cacheManager, PropertyResolver propertyResolver) {
+    private static Duration expireAfterWrite(ListableBeanFactory beanFactory, PropertyResolver propertyResolver) {
+        if (hasCaffeineCacheManager(beanFactory)) {
+            log.info("CaffeineCacheManager is provided, ACL cache time-to-live won't be enforced.");
+            return null;
+        }
+        return ttl(propertyResolver);
+    }
 
-        Duration expireAfterWrite = DEFAULT_CACHE_TTL;
+    /**
+     * Looks for the manager without creating it: the creation of the manager asks for the caches, as they are
+     * registered in it right away.
+     */
+    private static boolean hasCaffeineCacheManager(ListableBeanFactory beanFactory) {
+        String[] managers = beanFactory.getBeanNamesForType(CaffeineCacheManager.class, true, false);
+        return managers.length > 0;
+    }
 
-        if (caffeineCacheManager(cacheManager).isPresent()) {
-            log.info(
-                    "CaffeineCacheManager is provided, ACL cache time-to-live won't be enforced. Define it in the cache configuration if necessary.");
-        } else {
-            final String ttl = propertyResolver.getProperty("geoserver.acl.client.cache.ttl");
-            if (ttl == null) {
-                log.info("Using default ACL cache time-to-live of {}", expireAfterWrite);
-            } else {
-                try {
-                    expireAfterWrite = Duration.parse(ttl);
-                } catch (DateTimeParseException e) {
-                    String msg = String.format(
-                            "Error parsing geoserver.acl.client.cache.ttl='%s', "
-                                    + "expected a duration string (e.g. PT10S for 10 seconds)",
-                            ttl);
-                    throw new BeanInitializationException(msg);
-                }
-                if (expireAfterWrite.isNegative()) {
-                    String msg = String.format(
-                            "Got Negative duration from geoserver.acl.client.cache.ttl='%s', "
-                                    + "expected a positive duration string (e.g. PT10S for 10 seconds)",
-                            ttl);
-                    throw new BeanInitializationException(msg);
-                }
-            }
+    private static Duration ttl(PropertyResolver propertyResolver) {
+        final String ttl = propertyResolver.getProperty(TTL_PROPERTY);
+        if (ttl == null) {
+            log.info("Using default ACL cache time-to-live of {}", DEFAULT_CACHE_TTL);
+            return DEFAULT_CACHE_TTL;
+        }
+        Duration expireAfterWrite;
+        try {
+            expireAfterWrite = Duration.parse(ttl);
+        } catch (DateTimeParseException e) {
+            String msg = String.format(
+                    "Error parsing geoserver.acl.client.cache.ttl='%s', "
+                            + "expected a duration string (e.g. PT10S for 10 seconds)",
+                    ttl);
+            throw new BeanInitializationException(msg);
+        }
+        if (expireAfterWrite.isNegative()) {
+            String msg = String.format(
+                    "Got Negative duration from geoserver.acl.client.cache.ttl='%s', "
+                            + "expected a positive duration string (e.g. PT10S for 10 seconds)",
+                    ttl);
+            throw new BeanInitializationException(msg);
         }
         return expireAfterWrite;
     }
 
-    @Bean
-    ConcurrentMap<AccessRequest, AccessInfo> aclAuthCache(
-            Optional<CacheManager> cacheManager, @Qualifier("aclAuthCacheTTL") Duration ttl) {
-        return getCache(cacheManager, ttl, "acl-data-grants");
-    }
-
-    @Bean
-    ConcurrentMap<AdminAccessRequest, AdminAccessInfo> aclAdminAuthCache(
-            Optional<CacheManager> cacheManager, @Qualifier("aclAuthCacheTTL") Duration ttl) {
-        return getCache(cacheManager, ttl, "acl-admin-grants");
-    }
-
-    @Bean
-    ConcurrentMap<AccessSummaryRequest, AccessSummary> aclViewablesCache(
-            Optional<CacheManager> cacheManager, @Qualifier("aclAuthCacheTTL") Duration ttl) {
-        return getCache(cacheManager, ttl, "acl-access-summary");
-    }
-
-    @SuppressWarnings("unchecked")
-    private <K, V> ConcurrentMap<K, V> getCache(Optional<CacheManager> cacheManager, Duration ttl, String cacheName) {
-
-        return (ConcurrentMap<K, V>) caffeineCacheManager(cacheManager)
-                .map(ccm -> getCache(ccm, cacheName))
-                .orElseGet(() -> newCache(ttl))
-                .asMap();
-    }
-
-    private Optional<CaffeineCacheManager> caffeineCacheManager(Optional<CacheManager> cacheManager) {
-        return cacheManager.filter(CaffeineCacheManager.class::isInstance).map(CaffeineCacheManager.class::cast);
-    }
-
-    @SuppressWarnings("unchecked")
-    private <K, V> Cache<K, V> getCache(CaffeineCacheManager ccm, String cacheName) {
-        org.springframework.cache.Cache cache = ccm.getCache(cacheName);
-        if (cache != null) {
-            return (Cache<K, V>) cache.getNativeCache();
+    private static <K, V> AsyncCache<K, V> newCache(Duration ttl) {
+        Caffeine<Object, Object> builder =
+                Caffeine.newBuilder().maximumSize(MAX_ENTRIES).recordStats();
+        if (ttl != null) {
+            builder.expireAfterWrite(ttl);
         }
-        return null;
-    }
-
-    private <K, V> Cache<K, V> newCache(Duration ttl) {
-        return Caffeine.newBuilder().softValues().expireAfterWrite(ttl).build();
+        return builder.buildAsync();
     }
 }

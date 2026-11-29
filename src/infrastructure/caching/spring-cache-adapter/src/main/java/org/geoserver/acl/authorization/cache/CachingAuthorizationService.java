@@ -4,8 +4,11 @@
  */
 package org.geoserver.acl.authorization.cache;
 
-import java.util.Map;
-import java.util.concurrent.ConcurrentMap;
+import com.github.benmanes.caffeine.cache.AsyncCache;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.Executor;
+import java.util.function.Function;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import org.geoserver.acl.authorization.AccessInfo;
@@ -27,43 +30,50 @@ import org.springframework.context.event.EventListener;
  * <p>All {@link RuleEvent rule events} result in a full eviction of the {@link AccessInfo} cache,
  * and all {@link AdminRuleEvent adminrule events} in the eviction of the {@link AdminAccessInfo}
  * cache.
+ *
+ * <p>Decisions load on the load executor, outside the locks of the caches. A request waits only for
+ * the load of its own key, and callers of the same key share one load. An eviction also removes the
+ * loads still running: their callers get the decision, and the cache does not keep it.
  */
 @Slf4j(topic = "org.geoserver.acl.authorization.cache")
 public class CachingAuthorizationService extends ForwardingAuthorizationService {
 
-    private final ConcurrentMap<AccessRequest, AccessInfo> ruleAccessCache;
-    private final ConcurrentMap<AdminAccessRequest, AdminAccessInfo> adminRuleAccessCache;
-    private final ConcurrentMap<AccessSummaryRequest, AccessSummary> viewablesCache;
+    private final AsyncCache<AccessRequest, AccessInfo> ruleAccessCache;
+    private final AsyncCache<AdminAccessRequest, AdminAccessInfo> adminRuleAccessCache;
+    private final AsyncCache<AccessSummaryRequest, AccessSummary> viewablesCache;
+    private final Executor loadExecutor;
 
     public CachingAuthorizationService(
             @NonNull AuthorizationService delegate,
-            @NonNull ConcurrentMap<AccessRequest, AccessInfo> dataAccessCache,
-            @NonNull ConcurrentMap<AdminAccessRequest, AdminAccessInfo> adminAccessCache,
-            @NonNull ConcurrentMap<AccessSummaryRequest, AccessSummary> viewablesCache) {
+            @NonNull AsyncCache<AccessRequest, AccessInfo> dataAccessCache,
+            @NonNull AsyncCache<AdminAccessRequest, AdminAccessInfo> adminAccessCache,
+            @NonNull AsyncCache<AccessSummaryRequest, AccessSummary> viewablesCache,
+            @NonNull Executor loadExecutor) {
         super(delegate);
 
         this.ruleAccessCache = dataAccessCache;
         this.adminRuleAccessCache = adminAccessCache;
         this.viewablesCache = viewablesCache;
+        this.loadExecutor = loadExecutor;
     }
 
     @EventListener(RuleEvent.class)
     public void onRuleEventEvictAll(RuleEvent event) {
-        int evictCount = evictAll(ruleAccessCache);
+        long evictCount = evictAll(ruleAccessCache);
         evictViewables();
         log.debug("evicted all {} authorizations upon event {}", evictCount, event);
     }
 
     @EventListener(AdminRuleEvent.class)
     public void onAdminRuleEventEvictAll(AdminRuleEvent event) {
-        int evictCount = evictAll(adminRuleAccessCache);
+        long evictCount = evictAll(adminRuleAccessCache);
         evictViewables();
         log.debug("evicted all {} admin authorizations upon event {}", evictCount, event);
     }
 
     @Override
     public AccessInfo getAccessInfo(@NonNull AccessRequest request) {
-        return ruleAccessCache.computeIfAbsent(request, this::load);
+        return get(ruleAccessCache, request, this::load);
     }
 
     private AccessInfo load(AccessRequest request) {
@@ -72,7 +82,7 @@ public class CachingAuthorizationService extends ForwardingAuthorizationService 
 
     @Override
     public AdminAccessInfo getAdminAuthorization(@NonNull AdminAccessRequest request) {
-        return adminRuleAccessCache.computeIfAbsent(request, this::load);
+        return get(adminRuleAccessCache, request, this::load);
     }
 
     private AdminAccessInfo load(AdminAccessRequest request) {
@@ -81,7 +91,7 @@ public class CachingAuthorizationService extends ForwardingAuthorizationService 
 
     @Override
     public AccessSummary getUserAccessSummary(@NonNull AccessSummaryRequest request) {
-        return viewablesCache.computeIfAbsent(request, this::load);
+        return get(viewablesCache, request, this::load);
     }
 
     private AccessSummary load(AccessSummaryRequest request) {
@@ -93,17 +103,47 @@ public class CachingAuthorizationService extends ForwardingAuthorizationService 
         return accessInfo;
     }
 
+    /**
+     * Waits for the decision, and throws the exception of a failed load as thrown by the delegate. Caffeine
+     * removes a failed load once its callbacks run, and a caller can wake up before them: the caller removes
+     * the failed load itself, so that its next request loads again.
+     */
+    private <K, V> V get(AsyncCache<K, V> cache, K key, Function<K, V> loader) {
+        CompletableFuture<V> decision = cache.get(key, (k, cacheExecutor) -> loadAsync(k, loader));
+        try {
+            return decision.join();
+        } catch (CompletionException e) {
+            cache.asMap().remove(key, decision);
+            throw unwrap(e);
+        }
+    }
+
+    private <K, V> CompletableFuture<V> loadAsync(K key, Function<K, V> loader) {
+        return CompletableFuture.supplyAsync(() -> loader.apply(key), loadExecutor);
+    }
+
+    private static RuntimeException unwrap(CompletionException e) {
+        Throwable cause = e.getCause();
+        if (cause instanceof RuntimeException runtimeException) {
+            return runtimeException;
+        }
+        if (cause instanceof Error error) {
+            throw error;
+        }
+        return e;
+    }
+
     public void evictAll() {
-        int dataAuth = evictAll(ruleAccessCache);
-        int adminAuth = evictAll(adminRuleAccessCache);
-        int summaries = evictAll(viewablesCache);
-        int total = dataAuth + adminAuth + summaries;
+        long dataAuth = evictAll(ruleAccessCache);
+        long adminAuth = evictAll(adminRuleAccessCache);
+        long summaries = evictAll(viewablesCache);
+        long total = dataAuth + adminAuth + summaries;
         log.info("evicted {} cached ACL authorizations", total);
     }
 
-    private int evictAll(Map<?, ?> cache) {
-        int size = cache.size();
-        cache.clear();
+    private long evictAll(AsyncCache<?, ?> cache) {
+        long size = cache.synchronous().estimatedSize();
+        cache.synchronous().invalidateAll();
         return size;
     }
 
