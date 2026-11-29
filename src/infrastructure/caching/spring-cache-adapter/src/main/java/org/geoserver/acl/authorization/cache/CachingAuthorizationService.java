@@ -5,10 +5,7 @@
 package org.geoserver.acl.authorization.cache;
 
 import com.github.benmanes.caffeine.cache.AsyncCache;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
-import java.util.function.Function;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import org.geoserver.acl.authorization.AccessInfo;
@@ -34,14 +31,15 @@ import org.springframework.context.event.EventListener;
  * <p>Decisions load on the load executor, outside the locks of the caches. A request waits only for
  * the load of its own key, and callers of the same key share one load. An eviction also removes the
  * loads still running: their callers get the decision, and the cache does not keep it.
+ *
+ * @see DecisionCache
  */
 @Slf4j(topic = "org.geoserver.acl.authorization.cache")
 public class CachingAuthorizationService extends ForwardingAuthorizationService {
 
-    private final AsyncCache<AccessRequest, AccessInfo> ruleAccessCache;
-    private final AsyncCache<AdminAccessRequest, AdminAccessInfo> adminRuleAccessCache;
-    private final AsyncCache<AccessSummaryRequest, AccessSummary> viewablesCache;
-    private final Executor loadExecutor;
+    private final DecisionCache<AccessRequest, AccessInfo> ruleAccessCache;
+    private final DecisionCache<AdminAccessRequest, AdminAccessInfo> adminRuleAccessCache;
+    private final DecisionCache<AccessSummaryRequest, AccessSummary> viewablesCache;
 
     public CachingAuthorizationService(
             @NonNull AuthorizationService delegate,
@@ -51,29 +49,28 @@ public class CachingAuthorizationService extends ForwardingAuthorizationService 
             @NonNull Executor loadExecutor) {
         super(delegate);
 
-        this.ruleAccessCache = dataAccessCache;
-        this.adminRuleAccessCache = adminAccessCache;
-        this.viewablesCache = viewablesCache;
-        this.loadExecutor = loadExecutor;
+        this.ruleAccessCache = new DecisionCache<>(dataAccessCache, loadExecutor);
+        this.adminRuleAccessCache = new DecisionCache<>(adminAccessCache, loadExecutor);
+        this.viewablesCache = new DecisionCache<>(viewablesCache, loadExecutor);
     }
 
     @EventListener(RuleEvent.class)
     public void onRuleEventEvictAll(RuleEvent event) {
-        long evictCount = evictAll(ruleAccessCache);
+        long evictCount = ruleAccessCache.clear();
         evictViewables();
         log.debug("evicted all {} authorizations upon event {}", evictCount, event);
     }
 
     @EventListener(AdminRuleEvent.class)
     public void onAdminRuleEventEvictAll(AdminRuleEvent event) {
-        long evictCount = evictAll(adminRuleAccessCache);
+        long evictCount = adminRuleAccessCache.clear();
         evictViewables();
         log.debug("evicted all {} admin authorizations upon event {}", evictCount, event);
     }
 
     @Override
     public AccessInfo getAccessInfo(@NonNull AccessRequest request) {
-        return get(ruleAccessCache, request, this::load);
+        return ruleAccessCache.get(request, this::load);
     }
 
     private AccessInfo load(AccessRequest request) {
@@ -82,7 +79,7 @@ public class CachingAuthorizationService extends ForwardingAuthorizationService 
 
     @Override
     public AdminAccessInfo getAdminAuthorization(@NonNull AdminAccessRequest request) {
-        return get(adminRuleAccessCache, request, this::load);
+        return adminRuleAccessCache.get(request, this::load);
     }
 
     private AdminAccessInfo load(AdminAccessRequest request) {
@@ -91,7 +88,7 @@ public class CachingAuthorizationService extends ForwardingAuthorizationService 
 
     @Override
     public AccessSummary getUserAccessSummary(@NonNull AccessSummaryRequest request) {
-        return get(viewablesCache, request, this::load);
+        return viewablesCache.get(request, this::load);
     }
 
     private AccessSummary load(AccessSummaryRequest request) {
@@ -99,55 +96,19 @@ public class CachingAuthorizationService extends ForwardingAuthorizationService 
     }
 
     private <A> A logLoaded(Object request, A accessInfo) {
-        log.debug("loaded and cached {} -> {}", request, accessInfo);
+        log.debug("loaded {} -> {}", request, accessInfo);
         return accessInfo;
     }
 
-    /**
-     * Waits for the decision, and throws the exception of a failed load as thrown by the delegate. Caffeine
-     * removes a failed load once its callbacks run, and a caller can wake up before them: the caller removes
-     * the failed load itself, so that its next request loads again.
-     */
-    private <K, V> V get(AsyncCache<K, V> cache, K key, Function<K, V> loader) {
-        CompletableFuture<V> decision = cache.get(key, (k, cacheExecutor) -> loadAsync(k, loader));
-        try {
-            return decision.join();
-        } catch (CompletionException e) {
-            cache.asMap().remove(key, decision);
-            throw unwrap(e);
-        }
-    }
-
-    private <K, V> CompletableFuture<V> loadAsync(K key, Function<K, V> loader) {
-        return CompletableFuture.supplyAsync(() -> loader.apply(key), loadExecutor);
-    }
-
-    private static RuntimeException unwrap(CompletionException e) {
-        Throwable cause = e.getCause();
-        if (cause instanceof RuntimeException runtimeException) {
-            return runtimeException;
-        }
-        if (cause instanceof Error error) {
-            throw error;
-        }
-        return e;
-    }
-
     public void evictAll() {
-        long dataAuth = evictAll(ruleAccessCache);
-        long adminAuth = evictAll(adminRuleAccessCache);
-        long summaries = evictAll(viewablesCache);
+        long dataAuth = ruleAccessCache.clear();
+        long adminAuth = adminRuleAccessCache.clear();
+        long summaries = viewablesCache.clear();
         long total = dataAuth + adminAuth + summaries;
         log.info("evicted {} cached ACL authorizations", total);
     }
 
-    private long evictAll(AsyncCache<?, ?> cache) {
-        long size = cache.synchronous().estimatedSize();
-        cache.synchronous().invalidateAll();
-        return size;
-    }
-
     void evictViewables() {
-        evictAll(viewablesCache);
+        viewablesCache.clear();
     }
 }

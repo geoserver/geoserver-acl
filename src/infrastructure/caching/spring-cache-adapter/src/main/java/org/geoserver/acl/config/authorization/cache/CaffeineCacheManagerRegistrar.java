@@ -10,8 +10,8 @@ import org.springframework.cache.caffeine.CaffeineCacheManager;
 
 /**
  * Registers the {@link AuthorizationCaches} in each {@link CaffeineCacheManager}, as soon as the manager is
- * initialized. Spring Boot binds the meters of a cache manager once, with the caches it holds at that moment: a
- * bean receiving the manager must find the ACL caches in it already, whatever the order of bean creation.
+ * initialized. Spring Boot binds the meters of a cache manager once, to the caches held by the manager at that
+ * moment: a bean receiving the manager must find the ACL caches in it already, whatever the order of bean creation.
  */
 final class CaffeineCacheManagerRegistrar implements BeanPostProcessor {
 

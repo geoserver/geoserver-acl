@@ -15,6 +15,8 @@ import static org.mockito.Mockito.when;
 
 import com.github.benmanes.caffeine.cache.AsyncCache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -24,6 +26,10 @@ import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 import java.util.stream.Stream;
 import org.geoserver.acl.authorization.AccessInfo;
 import org.geoserver.acl.authorization.AccessRequest;
@@ -195,6 +201,7 @@ class CachingAuthorizationServiceTest {
         assertThat(first.get(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isSameAs(AccessInfo.DENY_ALL);
     }
 
+    // a cancellation is an IllegalStateException with the same message: the type must match exactly
     @Test
     void testFailedLoadNotCached() {
         AccessRequest req = AccessRequest.builder().roles("ROLE_AUTHENTICATED").build();
@@ -204,10 +211,57 @@ class CachingAuthorizationServiceTest {
                 .thenReturn(expected);
 
         assertThatThrownBy(() -> caching.getAccessInfo(req))
-                .isInstanceOf(IllegalStateException.class)
+                .isExactlyInstanceOf(IllegalStateException.class)
                 .hasMessage("service unavailable");
         assertThat(caching.getAccessInfo(req)).isSameAs(expected);
         verify(delegate, times(2)).getAccessInfo(req);
+    }
+
+    // a time-to-live of zero is how vanilla GeoServer turns the cache off
+    @Test
+    void testZeroTtlKeepsNothing() {
+        dataAccessCache = Caffeine.newBuilder().expireAfterWrite(Duration.ZERO).buildAsync();
+        caching = newCachingService();
+        AccessRequest req = AccessRequest.builder().roles("ROLE_AUTHENTICATED").build();
+        when(delegate.getAccessInfo(req)).thenReturn(AccessInfo.ALLOW_ALL);
+
+        caching.getAccessInfo(req);
+        caching.getAccessInfo(req);
+
+        verify(delegate, times(2)).getAccessInfo(req);
+        assertThat(dataAccessMap()).isEmpty();
+    }
+
+    // the caller reports the failure: Caffeine must not log a stack trace for each failed load
+    @Test
+    void testFailedLoadNotLogged() throws InterruptedException {
+        AccessRequest req = AccessRequest.builder().roles("ROLE_AUTHENTICATED").build();
+        when(delegate.getAccessInfo(req)).thenThrow(new IllegalStateException("service unavailable"));
+        List<LogRecord> warnings = new ArrayList<>();
+        Handler handler = new Handler() {
+            @Override
+            public void publish(LogRecord logRecord) {
+                warnings.add(logRecord);
+            }
+
+            @Override
+            public void flush() {}
+
+            @Override
+            public void close() {}
+        };
+        Logger caffeine = Logger.getLogger("com.github.benmanes.caffeine.cache.LocalAsyncCache");
+        caffeine.addHandler(handler);
+        try {
+            assertThatThrownBy(() -> caching.getAccessInfo(req)).isInstanceOf(IllegalStateException.class);
+            awaitLoadCallbacks();
+        } finally {
+            caffeine.removeHandler(handler);
+        }
+
+        assertThat(warnings)
+                .filteredOn(logRecord -> logRecord.getLevel().intValue() >= Level.WARNING.intValue())
+                .isEmpty();
     }
 
     // a decision heavier than the whole cache is evicted at once, its caller still gets it
@@ -223,6 +277,13 @@ class CachingAuthorizationServiceTest {
         when(delegate.getAccessInfo(req)).thenReturn(expected);
 
         assertThat(caching.getAccessInfo(req)).isSameAs(expected);
+    }
+
+    // the callbacks of a load run on its thread, or on the caller's thread before it returns
+    private void awaitLoadCallbacks() throws InterruptedException {
+        loadExecutor.shutdown();
+        assertThat(loadExecutor.awaitTermination(TIMEOUT_SECONDS, TimeUnit.SECONDS))
+                .isTrue();
     }
 
     private static <T> T answerWhenReleased(CountDownLatch loading, CountDownLatch release, T answer)

@@ -36,9 +36,6 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 final class LoadExecutors {
 
-    static final String EXECUTOR_PROPERTY = "geoserver.acl.client.cache.executor";
-    static final String POOL_SIZE_PROPERTY = "geoserver.acl.client.cache.pool-size";
-
     /** The first Java release where a virtual thread waiting inside {@code synchronized} code frees its carrier. */
     private static final int FIRST_RELEASE_WITHOUT_MONITOR_PINNING = 24;
 
@@ -61,8 +58,8 @@ final class LoadExecutors {
             case "auto":
                 return automaticExecutor(poolSize);
             default:
-                throw new IllegalArgumentException(
-                        "unknown " + EXECUTOR_PROPERTY + " value '" + mode + "': expected auto, virtual, or pool");
+                throw new IllegalArgumentException("unknown " + AuthorizationCacheSettings.EXECUTOR + " value '" + mode
+                        + "': expected auto, virtual, or pool");
         }
     }
 
@@ -76,8 +73,8 @@ final class LoadExecutors {
     private static ExecutorService requireVirtualThreadExecutor() {
         ExecutorService virtualThreads = tryVirtualThreadExecutor();
         if (virtualThreads == null) {
-            throw new IllegalStateException(
-                    EXECUTOR_PROPERTY + "=virtual requested, but this runtime does not provide virtual threads");
+            throw new IllegalStateException(AuthorizationCacheSettings.EXECUTOR
+                    + "=virtual requested, but this runtime does not provide virtual threads");
         }
         return virtualThreads;
     }
@@ -100,7 +97,7 @@ final class LoadExecutors {
 
     private static ExecutorService platformPool(int poolSize) {
         if (poolSize <= 0) {
-            throw new IllegalArgumentException(POOL_SIZE_PROPERTY + " must be positive: " + poolSize);
+            throw new IllegalArgumentException(AuthorizationCacheSettings.POOL_SIZE + " must be positive: " + poolSize);
         }
         ThreadPoolExecutor pool = new ThreadPoolExecutor(
                 poolSize, poolSize, IDLE_SECONDS, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), new NamedDaemons());

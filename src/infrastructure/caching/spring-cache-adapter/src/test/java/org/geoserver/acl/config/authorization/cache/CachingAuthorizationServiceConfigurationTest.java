@@ -9,7 +9,13 @@ import static org.geoserver.acl.config.authorization.cache.AuthorizationCaches.A
 import static org.geoserver.acl.config.authorization.cache.AuthorizationCaches.ADMIN_ACCESS;
 import static org.geoserver.acl.config.authorization.cache.AuthorizationCaches.DATA_ACCESS;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+import com.github.benmanes.caffeine.cache.AsyncCache;
+import com.github.benmanes.caffeine.cache.Policy;
+import com.github.benmanes.caffeine.cache.Policy.Eviction;
 import com.github.benmanes.caffeine.cache.Policy.FixedExpiration;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
@@ -24,6 +30,7 @@ import org.springframework.boot.cache.autoconfigure.CacheAutoConfiguration;
 import org.springframework.boot.cache.autoconfigure.metrics.CacheMetricsAutoConfiguration;
 import org.springframework.boot.micrometer.metrics.autoconfigure.MetricsAutoConfiguration;
 import org.springframework.boot.micrometer.metrics.autoconfigure.export.simple.SimpleMetricsExportAutoConfiguration;
+import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.EnableCaching;
@@ -36,7 +43,7 @@ class CachingAuthorizationServiceConfigurationTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withUserConfiguration(CachingAuthorizationServiceConfiguration.class)
-            .withBean(AuthorizationService.class, () -> mock(AuthorizationService.class));
+            .withBean("delegate", AuthorizationService.class, () -> mock(AuthorizationService.class));
 
     @Test
     void testRegistersInCacheManager() {
@@ -74,7 +81,92 @@ class CachingAuthorizationServiceConfigurationTest {
         });
     }
 
-    // Spring Boot binds the meters of a cache manager once, with the caches it holds at that moment
+    @Test
+    void testWeightLimit() {
+        runner.run(context -> {
+            long expected = Runtime.getRuntime().maxMemory() / 100 * 10;
+            assertThat(eviction(dataAccessPolicy(context)).getMaximum()).isEqualTo(expected);
+            assertThat(eviction(dataAccessPolicy(context)).isWeighted()).isTrue();
+        });
+        runner.withPropertyValues("geoserver.acl.client.cache.max-weight=64MB").run(context -> {
+            assertThat(eviction(dataAccessPolicy(context)).getMaximum()).isEqualTo(64L << 20);
+        });
+    }
+
+    @Test
+    void testEntryLimits() {
+        runner.run(context -> {
+            AuthorizationCaches caches = context.getBean(AuthorizationCaches.class);
+
+            assertThat(eviction(policy(caches.adminAccess())).getMaximum()).isEqualTo(10_000);
+            assertThat(eviction(policy(caches.summaries())).getMaximum()).isEqualTo(10_000);
+        });
+    }
+
+    @Test
+    void testTtlWithCacheManager() {
+        runner.withBean(CaffeineCacheManager.class, CaffeineCacheManager::new).run(context -> {
+            FixedExpiration<?, ?> expiry =
+                    dataAccessPolicy(context).expireAfterWrite().orElseThrow();
+            assertThat(expiry.getExpiresAfter()).isEqualTo(Duration.ofSeconds(30));
+        });
+    }
+
+    @Test
+    void testServiceExpiry() {
+        runner.withPropertyValues("geoserver.acl.client.cache.ttl=none", "geoserver.acl.client.cache.idle-expiry=PT10M")
+                .run(context -> {
+                    Policy<AccessRequest, AccessInfo> policy = dataAccessPolicy(context);
+
+                    assertThat(policy.expireAfterWrite()).isEmpty();
+                    FixedExpiration<?, ?> idle = policy.expireAfterAccess().orElseThrow();
+                    assertThat(idle.getExpiresAfter()).isEqualTo(Duration.ofMinutes(10));
+                });
+    }
+
+    // PT0S is how vanilla GeoServer turns the cache off
+    @Test
+    void testZeroTtlCachesNothing() {
+        runner.withPropertyValues("geoserver.acl.client.cache.ttl=PT0S").run(context -> {
+            AuthorizationService delegate = context.getBean("delegate", AuthorizationService.class);
+            AuthorizationService caching = context.getBean(AuthorizationService.class);
+            AccessRequest request =
+                    AccessRequest.builder().roles("ROLE_AUTHENTICATED").build();
+            when(delegate.getAccessInfo(request)).thenReturn(AccessInfo.ALLOW_ALL);
+
+            caching.getAccessInfo(request);
+            caching.getAccessInfo(request);
+
+            verify(delegate, times(2)).getAccessInfo(request);
+            AuthorizationCaches caches = context.getBean(AuthorizationCaches.class);
+            assertThat(caches.dataAccess().synchronous().getIfPresent(request)).isNull();
+        });
+    }
+
+    @Test
+    void testInvalidProperty() {
+        runner.withPropertyValues("geoserver.acl.client.cache.heap-percent=200").run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(context.getStartupFailure())
+                    .rootCause()
+                    .hasMessageContaining("geoserver.acl.client.cache.heap-percent");
+        });
+    }
+
+    private static Policy<AccessRequest, AccessInfo> dataAccessPolicy(AssertableApplicationContext context) {
+        AuthorizationCaches caches = context.getBean(AuthorizationCaches.class);
+        return policy(caches.dataAccess());
+    }
+
+    private static <K, V> Policy<K, V> policy(AsyncCache<K, V> cache) {
+        return cache.synchronous().policy();
+    }
+
+    private static Eviction<?, ?> eviction(Policy<?, ?> policy) {
+        return policy.eviction().orElseThrow();
+    }
+
+    // Spring Boot binds the meters of a cache manager once, to the caches held by the manager at that moment
     @Test
     void testCacheMetrics() {
         runner.withConfiguration(AutoConfigurations.of(

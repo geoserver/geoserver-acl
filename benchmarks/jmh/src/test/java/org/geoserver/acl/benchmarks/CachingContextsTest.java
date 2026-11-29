@@ -14,6 +14,7 @@ import org.geoserver.acl.domain.rules.RuleEvent;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.core.env.Environment;
 
 class CachingContextsTest {
 
@@ -34,6 +35,22 @@ class CachingContextsTest {
     @Test
     void pluginWiringCaches() {
         assertOneLoadForTwoCalls(CacheWiring.PLUGIN);
+    }
+
+    // the cache settings of the service, from its application.yml
+    @Test
+    void serviceWiringSettings() {
+        StubAuthorizationService delegate = new StubAuthorizationService(decisions, Duration.ZERO);
+        try (AnnotationConfigApplicationContext context = CachingContexts.create(CacheWiring.SERVICE, delegate)) {
+            Environment environment = context.getEnvironment();
+
+            assertThat(environment.getProperty("geoserver.acl.client.cache.ttl"))
+                    .isEqualTo("none");
+            assertThat(environment.getProperty("geoserver.acl.client.cache.idle-expiry"))
+                    .isEqualTo("PT10M");
+            assertThat(environment.getProperty("geoserver.acl.client.cache.heap-percent"))
+                    .isEqualTo("25");
+        }
     }
 
     @Test

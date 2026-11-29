@@ -70,20 +70,9 @@ spring:
       indent-output: true
   jmx.enabled: false
   cache:
+    # the cache manager exposes the ACL caches to /actuator/caches and to the cache metrics.
+    # Their settings are the geoserver.acl.client.cache properties below, not spring.cache.caffeine.
     type: caffeine
-    caffeine:
-      #CaffeineSpec supports parsing configuration off of a string
-      #The string syntax is a series of comma-separated keys or key-value pairs, each corresponding to a Caffeine builder method.
-      #
-      #initialCapacity=[integer]
-      #maximumSize=[long]
-      #maximumWeight=[long]
-      #expireAfterAccess=[duration]
-      #expireAfterWrite=[duration]
-      #refreshAfterWrite=[duration]
-      #softValues: sets Caffeine.softValues.
-      #recordStats: sets Caffeine.recordStats.
-      spec: softValues,initialCapacity=10000,recordStats
   autoconfigure:
     exclude:
       - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
@@ -157,6 +146,15 @@ geoserver:
   bus.enabled: false
   acl:
     caching.enabled: ${acl.caching:true}
+    client.cache:
+      # The service evicts its decisions on each rule change: they do not expire after a fixed time.
+      ttl: none
+      # Decisions unused for 10 minutes leave the cache, and their memory goes back to the heap.
+      idle-expiry: PT10M
+      # The data access decisions may take up to a quarter of the heap, as the requests need the rest: at half of
+      # a 1.6 GB heap, the cold scenario of the large benchmark ran out of memory. max-weight (for example 512MB)
+      # overrides it.
+      heap-percent: 25
     datasource:
       jndi-name: ${acl.db.jndiName:java:comp/env/jdbc/acl}
       url: ${acl.db.url:}

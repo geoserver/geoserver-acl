@@ -25,8 +25,9 @@ import org.springframework.context.annotation.AnnotationConfigApplicationContext
  * decisions. Writes cache-memory.json in the directory given as argument, for both wirings, both sizes and 1,000,
  * 5,000 and 10,000 keys. The small size has 6,000 distinct keys: its last row holds them all.
  *
- * <p>Run it in a JVM of its own with a large heap, for example -Xmx16g: a heap close to full clears the soft
- * values of the cache, and the probe would measure fewer decisions.
+ * <p>Run it in a JVM of its own with a large heap, for example -Xmx16g. The probe lifts the weight limit of the
+ * cache, but up to 3.0.5 a heap close to full clears the soft values of the cache, and the probe would measure
+ * fewer decisions.
  */
 public final class CacheMemoryProbe {
 
@@ -47,6 +48,9 @@ public final class CacheMemoryProbe {
     // The caches of the plugin expire after 30 s: filling the large size takes longer.
     private static final String PLUGIN_TTL_PROPERTY = "geoserver.acl.client.cache.ttl";
     private static final String PROBE_TTL = "PT1H";
+    // The weight limit of the cache is a share of the heap: the probe measures what it fills, without evictions.
+    private static final String MAX_WEIGHT_PROPERTY = "geoserver.acl.client.cache.max-weight";
+    private static final String PROBE_MAX_WEIGHT = "1TB";
 
     private CacheMemoryProbe() {}
 
@@ -75,10 +79,12 @@ public final class CacheMemoryProbe {
     /** Fills a cache with distinct keys and compares the live heap before and after. */
     public static MemoryReport measure(CacheWiring wiring, Size size, int keyCount) {
         String previousTtl = System.setProperty(PLUGIN_TTL_PROPERTY, PROBE_TTL);
+        String previousMaxWeight = System.setProperty(MAX_WEIGHT_PROPERTY, PROBE_MAX_WEIGHT);
         try {
             return fillAndMeasure(wiring, size, keyCount);
         } finally {
-            restoreProperty(previousTtl);
+            restoreProperty(PLUGIN_TTL_PROPERTY, previousTtl);
+            restoreProperty(MAX_WEIGHT_PROPERTY, previousMaxWeight);
         }
     }
 
@@ -120,11 +126,11 @@ public final class CacheMemoryProbe {
         return memory.getHeapMemoryUsage().getUsed();
     }
 
-    private static void restoreProperty(String previousTtl) {
-        if (previousTtl == null) {
-            System.clearProperty(PLUGIN_TTL_PROPERTY);
+    private static void restoreProperty(String property, String previousValue) {
+        if (previousValue == null) {
+            System.clearProperty(property);
         } else {
-            System.setProperty(PLUGIN_TTL_PROPERTY, previousTtl);
+            System.setProperty(property, previousValue);
         }
     }
 
