@@ -1,0 +1,355 @@
+{
+  "release": "2026-11-18.0",
+  "source": "s3://overturemaps-us-west-2/release/2026-11-18.0/theme=divisions/type=division_area/*.parquet",
+  "license": "ODbL-1.0",
+  "attribution": "(c) OpenStreetMap contributors, Overture Maps Foundation",
+  "srid": 4326,
+  "states": [
+    {
+      "name": "Baden-Württemberg",
+      "slug": "baden-wuerttemberg",
+      "neighbors": [
+        "bayern",
+        "hessen",
+        "rheinland-pfalz"
+      ],
+      "profiles": {
+        "100m": {
+          "file": "100m/baden-wuerttemberg.wkb",
+          "points": 4228,
+          "sha256": "bde0735e9bc0b518a0a91c590c9e52414466c62cb5907f87e964bc3916274b74"
+        },
+        "full": {
+          "file": "full/baden-wuerttemberg.wkb",
+          "points": 30469,
+          "sha256": "da0d1db7e247a586a9513cdd3f30dd996f16a272ee390c6d5d44a5c859022f27"
+        }
+      }
+    },
+    {
+      "name": "Bayern",
+      "slug": "bayern",
+      "neighbors": [
+        "baden-wuerttemberg",
+        "hessen",
+        "sachsen",
+        "thueringen"
+      ],
+      "profiles": {
+        "100m": {
+          "file": "100m/bayern.wkb",
+          "points": 7181,
+          "sha256": "3f4e9f4750b1a2473992c42f97c068735de5d9e301144f40f1c7f19d2df4610d"
+        },
+        "full": {
+          "file": "full/bayern.wkb",
+          "points": 118310,
+          "sha256": "186db080f8d5357914fb19ee7bd98d3c8561e6aef132a0e4ca885f5cd04d501f"
+        }
+      }
+    },
+    {
+      "name": "Berlin",
+      "slug": "berlin",
+      "neighbors": [
+        "brandenburg"
+      ],
+      "profiles": {
+        "100m": {
+          "file": "100m/berlin.wkb",
+          "points": 541,
+          "sha256": "dd53369df4a4af296503f4efdd90e49c75fae97168377a6e0ca4263433afd069"
+        },
+        "full": {
+          "file": "full/berlin.wkb",
+          "points": 6015,
+          "sha256": "273e41db17d26da7b0d927d46c332f8fe541801b742b04a1eccc22c3618d388a"
+        }
+      }
+    },
+    {
+      "name": "Brandenburg",
+      "slug": "brandenburg",
+      "neighbors": [
+        "berlin",
+        "mecklenburg-vorpommern",
+        "niedersachsen",
+        "sachsen",
+        "sachsen-anhalt"
+      ],
+      "profiles": {
+        "100m": {
+          "file": "100m/brandenburg.wkb",
+          "points": 3995,
+          "sha256": "0b24653b1318ec243bd432c14adad854fdf82b153241fdacc0848d517beb446a"
+        },
+        "full": {
+          "file": "full/brandenburg.wkb",
+          "points": 25980,
+          "sha256": "edf21580f7193f75f6e948ee4b6af197adac13598d89502c0412fc84ce150815"
+        }
+      }
+    },
+    {
+      "name": "Bremen",
+      "slug": "bremen",
+      "neighbors": [
+        "niedersachsen"
+      ],
+      "profiles": {
+        "100m": {
+          "file": "100m/bremen.wkb",
+          "points": 538,
+          "sha256": "bb34a939e00be9a0a78bb5c399176e93a3e55036c611a0fca23c45c1c01833e2"
+        },
+        "full": {
+          "file": "full/bremen.wkb",
+          "points": 3789,
+          "sha256": "8aa32ec0149bf74cd66e91b532b2cf049244b6cafe1b5f96d28f11854b5b491f"
+        }
+      }
+    },
+    {
+      "name": "Hamburg",
+      "slug": "hamburg",
+      "neighbors": [
+        "niedersachsen",
+        "schleswig-holstein"
+      ],
+      "profiles": {
+        "100m": {
+          "file": "100m/hamburg.wkb",
+          "points": 559,
+          "sha256": "ecb456d8df834c289cafd767e2201aeee5bcc9f5045588aa2d012be06837230d"
+        },
+        "full": {
+          "file": "full/hamburg.wkb",
+          "points": 3656,
+          "sha256": "10d922e3751a7a68f437fdd064bb9d325fbe995bfd48c64f5937fa0552a5dbd5"
+        }
+      }
+    },
+    {
+      "name": "Hessen",
+      "slug": "hessen",
+      "neighbors": [
+        "baden-wuerttemberg",
+        "bayern",
+        "niedersachsen",
+        "nordrhein-westfalen",
+        "rheinland-pfalz",
+        "thueringen"
+      ],
+      "profiles": {
+        "100m": {
+          "file": "100m/hessen.wkb",
+          "points": 3845,
+          "sha256": "0f8f3386eb5a91a28b294ccb88ed6f77394338af310decfe0ebd9a58ddcd74ff"
+        },
+        "full": {
+          "file": "full/hessen.wkb",
+          "points": 22952,
+          "sha256": "3a84b3787f38385e0d079a5ef3decf6519fbd24e3edae9d45044099e6ac825f1"
+        }
+      }
+    },
+    {
+      "name": "Mecklenburg-Vorpommern",
+      "slug": "mecklenburg-vorpommern",
+      "neighbors": [
+        "brandenburg",
+        "niedersachsen",
+        "schleswig-holstein"
+      ],
+      "profiles": {
+        "100m": {
+          "file": "100m/mecklenburg-vorpommern.wkb",
+          "points": 2649,
+          "sha256": "6d3f2380e58cc612a3a38844b83bef56f14ab74c8c0f8ad8cd4d76a2eb6c805e"
+        },
+        "full": {
+          "file": "full/mecklenburg-vorpommern.wkb",
+          "points": 13436,
+          "sha256": "04eb9579bcbb0bae53e210b4fe84aaf5e49e8d19f5e259560c23fd35da0b6c60"
+        }
+      }
+    },
+    {
+      "name": "Niedersachsen",
+      "slug": "niedersachsen",
+      "neighbors": [
+        "brandenburg",
+        "bremen",
+        "hamburg",
+        "hessen",
+        "mecklenburg-vorpommern",
+        "nordrhein-westfalen",
+        "sachsen-anhalt",
+        "schleswig-holstein",
+        "thueringen"
+      ],
+      "profiles": {
+        "100m": {
+          "file": "100m/niedersachsen.wkb",
+          "points": 4531,
+          "sha256": "6c947299e8f9d239d5dea9eb712beb9ec466039d7c953022d1612522a9b8bad8"
+        },
+        "full": {
+          "file": "full/niedersachsen.wkb",
+          "points": 41094,
+          "sha256": "51a76839e4caf9824f7e479386a28565b5d8a31eaa335831ac07a2d6872aaa03"
+        }
+      }
+    },
+    {
+      "name": "Nordrhein-Westfalen",
+      "slug": "nordrhein-westfalen",
+      "neighbors": [
+        "hessen",
+        "niedersachsen",
+        "rheinland-pfalz"
+      ],
+      "profiles": {
+        "100m": {
+          "file": "100m/nordrhein-westfalen.wkb",
+          "points": 4161,
+          "sha256": "c2b1ae163d8a4c660a1dc41484346b581b40ebb972d9289357e6c0ee923f1dc9"
+        },
+        "full": {
+          "file": "full/nordrhein-westfalen.wkb",
+          "points": 48213,
+          "sha256": "5410967d4b00789d3454fa6827c277f7f000eeddca61baa6bfcf7e8900445954"
+        }
+      }
+    },
+    {
+      "name": "Rheinland-Pfalz",
+      "slug": "rheinland-pfalz",
+      "neighbors": [
+        "baden-wuerttemberg",
+        "hessen",
+        "nordrhein-westfalen",
+        "saarland"
+      ],
+      "profiles": {
+        "100m": {
+          "file": "100m/rheinland-pfalz.wkb",
+          "points": 3073,
+          "sha256": "ba09697c2b9cf786a29642d44a46af9df68f774afa8d3d6bbae2f89f703ee3c7"
+        },
+        "full": {
+          "file": "full/rheinland-pfalz.wkb",
+          "points": 26880,
+          "sha256": "e0057628b619f8d2bc34b8bfda7e15c14ebda4f625ba352dac4ee1f5e277e217"
+        }
+      }
+    },
+    {
+      "name": "Saarland",
+      "slug": "saarland",
+      "neighbors": [
+        "rheinland-pfalz"
+      ],
+      "profiles": {
+        "100m": {
+          "file": "100m/saarland.wkb",
+          "points": 1022,
+          "sha256": "d564d1bcd9195140f241b343f0b388cc3de95a2e4edc33cb9e6f6ec3140a8214"
+        },
+        "full": {
+          "file": "full/saarland.wkb",
+          "points": 6333,
+          "sha256": "a633956f13d61f65f25304e9fadf020d013a076db1e9ba6d911d521919eeaab7"
+        }
+      }
+    },
+    {
+      "name": "Sachsen",
+      "slug": "sachsen",
+      "neighbors": [
+        "bayern",
+        "brandenburg",
+        "sachsen-anhalt",
+        "thueringen"
+      ],
+      "profiles": {
+        "100m": {
+          "file": "100m/sachsen.wkb",
+          "points": 3841,
+          "sha256": "24e85f2c2f23b22657e1026aafe8502df4bf5e57a84f5188b5ba826fee2db66a"
+        },
+        "full": {
+          "file": "full/sachsen.wkb",
+          "points": 59552,
+          "sha256": "b3d7049bee8579c01bbd604505db1492f1890efa58e368898ca824509afb3e6f"
+        }
+      }
+    },
+    {
+      "name": "Sachsen-Anhalt",
+      "slug": "sachsen-anhalt",
+      "neighbors": [
+        "brandenburg",
+        "niedersachsen",
+        "sachsen",
+        "thueringen"
+      ],
+      "profiles": {
+        "100m": {
+          "file": "100m/sachsen-anhalt.wkb",
+          "points": 3214,
+          "sha256": "2c4bb81a5c002036e23fcc7a215dc00c493cd56a280db10a11b1dc792106423c"
+        },
+        "full": {
+          "file": "full/sachsen-anhalt.wkb",
+          "points": 23469,
+          "sha256": "d70201744349764ff31e01de73cef6ae2a0cca2ceb4a2c89116c4003f48ced01"
+        }
+      }
+    },
+    {
+      "name": "Schleswig-Holstein",
+      "slug": "schleswig-holstein",
+      "neighbors": [
+        "hamburg",
+        "mecklenburg-vorpommern",
+        "niedersachsen"
+      ],
+      "profiles": {
+        "100m": {
+          "file": "100m/schleswig-holstein.wkb",
+          "points": 1466,
+          "sha256": "483134c4a49c98b613833eb0a439caf5606d1b2087477a61a09fb967ec14e6ac"
+        },
+        "full": {
+          "file": "full/schleswig-holstein.wkb",
+          "points": 6966,
+          "sha256": "ee39a43833771f6ec183c6caf800d9d933e9e900d3225fb8652fea42d6377bf2"
+        }
+      }
+    },
+    {
+      "name": "Thüringen",
+      "slug": "thueringen",
+      "neighbors": [
+        "bayern",
+        "hessen",
+        "niedersachsen",
+        "sachsen",
+        "sachsen-anhalt"
+      ],
+      "profiles": {
+        "100m": {
+          "file": "100m/thueringen.wkb",
+          "points": 4022,
+          "sha256": "2ad5d36f10003cca836e83e5811d9517dbeb193d5fe28b7d51629e6a35956440"
+        },
+        "full": {
+          "file": "full/thueringen.wkb",
+          "points": 42269,
+          "sha256": "26383943fd81223f6f8babc174fc3ef2419e196a19c50023f127115970eaa43a"
+        }
+      }
+    }
+  ]
+}

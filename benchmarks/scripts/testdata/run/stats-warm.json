@@ -1,0 +1,23 @@
+[
+ {
+  "ts": 1000,
+  "name": "aclbench-acl-1",
+  "cpu": "250.00%",
+  "mem": "1GiB / 2GiB",
+  "net": "1MB / 1MB"
+ },
+ {
+  "ts": 1000,
+  "name": "aclbench-k6",
+  "cpu": "120.50%",
+  "mem": "100MiB / 187GiB",
+  "net": "1MB / 1MB"
+ },
+ {
+  "ts": 2000,
+  "name": "aclbench-k6",
+  "cpu": "140.25%",
+  "mem": "100MiB / 187GiB",
+  "net": "1MB / 1MB"
+ }
+]

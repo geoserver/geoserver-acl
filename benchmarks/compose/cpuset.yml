@@ -1,0 +1,18 @@
+#
+# Pins each container to its own physical cores of the benchmark host. That host has 16 cores with SMT
+# siblings N and N+16: no two containers share a core, and the siblings 16-31 stay idle. ACL_CPUSET moves acl:
+# the sizing runs give it both hardware threads of its cores, as a Kubernetes pod gets its CPUs.
+
+services:
+  acl:
+    cpuset: "${ACL_CPUSET:-0-3}"
+  acl2:
+    cpuset: "4-7"
+  acldb:
+    cpuset: "8-9"
+  rabbitmq:
+    cpuset: "10"
+  k6:
+    cpuset: "11-14"
+  toxiproxy:
+    cpuset: "15"

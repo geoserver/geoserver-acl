@@ -1,0 +1,13 @@
+{
+  "statements": [
+    {
+      "query": "select 1",
+      "calls": 1800,
+      "totalExecTimeMs": 90,
+      "rows": 1800
+    }
+  ],
+  "calls": 1800,
+  "totalExecTimeMs": 90,
+  "txBytes": 9000000
+}
