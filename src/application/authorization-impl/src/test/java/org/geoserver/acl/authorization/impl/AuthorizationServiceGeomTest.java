@@ -114,7 +114,7 @@ public abstract class AuthorizationServiceGeomTest extends BaseAuthorizationServ
         assertEquals(3857, area.getCoordinateReferenceSystem().getCrsId().getCode());
     }
 
-    private RuleLimits setRuleLimits(Rule rule, String allowedAreaWKT) {
+    protected RuleLimits setRuleLimits(Rule rule, String allowedAreaWKT) {
         return setRuleLimits(
                 rule, allowedAreaWKT, RuleLimits.DEFAULT_SPATIAL_FILTERTYPE, RuleLimits.DEFAULT_CATALOG_MODE);
     }
