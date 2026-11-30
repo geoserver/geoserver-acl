@@ -25,8 +25,9 @@ import org.apache.tomcat.util.threads.VirtualThreadExecutor;
 import org.geolatte.geom.ByteBuffer;
 import org.geolatte.geom.Geometry;
 import org.geolatte.geom.codec.Wkb;
-import org.geoserver.acl.authorization.AccessInfo;
 import org.geoserver.acl.authorization.AccessRequest;
+import org.geoserver.acl.authorization.cache.CachedGrant;
+import org.geoserver.acl.authorization.cache.GeometryId;
 import org.geoserver.acl.autoconfigure.security.SecurityConfigProperties;
 import org.geoserver.acl.autoconfigure.security.SecurityConfigProperties.PreauthHeaders;
 import org.geoserver.acl.config.authorization.cache.AuthorizationCaches;
@@ -119,16 +120,21 @@ class AccesControlListApplicationTest extends AbstractAccesControlListApplicatio
     // the requests: at half of a 1.6 GB heap, the cold scenario of the large benchmark ran out of memory
     @Test
     void testServiceCacheSettings() {
-        Policy<AccessRequest, AccessInfo> policy =
-                authorizationCaches.dataAccess().synchronous().policy();
+        Policy<AccessRequest, CachedGrant> policy =
+                authorizationCaches.dataAccess().grants().synchronous().policy();
         long quarterOfTheHeap = Runtime.getRuntime().maxMemory() / 100 * 25;
 
         assertThat(policy.expireAfterWrite()).isEmpty();
         assertThat(policy.expireAfterAccess().orElseThrow().getExpiresAfter()).isEqualTo(Duration.ofMinutes(10));
         assertThat(policy.eviction().orElseThrow().getMaximum()).isEqualTo(quarterOfTheHeap);
+        Policy<GeometryId, Geometry<?>> areas =
+                authorizationCaches.dataAccess().areas().synchronous().policy();
+        assertThat(areas.eviction().orElseThrow().getMaximum()).isEqualTo(quarterOfTheHeap - quarterOfTheHeap / 4);
+        assertThat(areas.expireAfterAccess().orElseThrow().getExpiresAfter()).isEqualTo(Duration.ofMinutes(10));
         assertThat(cacheManager.getCacheNames())
                 .contains(
                         AuthorizationCaches.DATA_ACCESS,
+                        AuthorizationCaches.GRANT_AREAS,
                         AuthorizationCaches.ADMIN_ACCESS,
                         AuthorizationCaches.ACCESS_SUMMARY);
     }

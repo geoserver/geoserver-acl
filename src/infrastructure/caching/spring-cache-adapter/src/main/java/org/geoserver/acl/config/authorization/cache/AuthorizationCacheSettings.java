@@ -19,10 +19,10 @@ import org.springframework.util.unit.DataSize;
  *     for {@code null}. {@code PT0S} caches nothing.
  * @param idleExpiry expire after access, from {@code idle-expiry}: a duration, or {@code none} (the default) for
  *     {@code null}
- * @param heapPercent the weight limit of the data access cache as a share of the max heap, from
+ * @param heapPercent the weight limit of the data access decisions and their areas as a share of the max heap, from
  *     {@code heap-percent}: 1 to 100, 10 by default
- * @param maxWeight the weight limit of the data access cache in bytes, from {@code max-weight}: a data size such as
- *     {@code 512MB}. It overrides the share of the heap. {@code null} by default.
+ * @param maxWeight the weight limit of the data access decisions and their areas in bytes, from {@code max-weight}:
+ *     a data size such as {@code 512MB}. It overrides the share of the heap. {@code null} by default.
  * @param maxEntries the entry limit of the admin and summary caches, from {@code max-entries}: 10,000 by default
  * @param executor the executor of the loads, from {@code executor}: {@code auto} (the default), {@code virtual} or
  *     {@code pool}
@@ -61,6 +61,21 @@ public record AuthorizationCacheSettings(
         String executor = resolver.getProperty(EXECUTOR, DEFAULT_EXECUTOR);
         int poolSize = poolSize(resolver);
         return new AuthorizationCacheSettings(ttl, idleExpiry, heapPercent, maxWeight, maxEntries, executor, poolSize);
+    }
+
+    /**
+     * The expiry after access of the shared areas: the longest of the time-to-live and the idle expiry, null when
+     * neither is set. An area outlives its last use by that time at most. A time-to-live of zero turns the cache off,
+     * and the areas expire at once too.
+     */
+    public @Nullable Duration areaExpiry() {
+        if (ttl == null) {
+            return idleExpiry;
+        }
+        if (ttl.isZero() || idleExpiry == null) {
+            return ttl;
+        }
+        return ttl.compareTo(idleExpiry) >= 0 ? ttl : idleExpiry;
     }
 
     /** The weight limit of the data access cache: the absolute limit if there is one, the share of the heap otherwise. */

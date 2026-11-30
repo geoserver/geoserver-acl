@@ -31,8 +31,8 @@ spring:
 | `geoserver.acl.caching.enabled` | `true` | Enables caching of authorization decisions. |
 | `geoserver.acl.client.cache.ttl` | `none` | Time after which a cached decision expires, as an ISO-8601 duration such as `PT30S`, or `none`. The service evicts its decisions on each rule change. |
 | `geoserver.acl.client.cache.idle-expiry` | `PT10M` | Time after which an unused decision leaves the cache, or `none`. |
-| `geoserver.acl.client.cache.heap-percent` | `25` | Share of the heap for the data access decisions, from 1 to 100. The requests need the rest: decisions with large geometries need a heap of 3 GB or more to cache them at a higher share. |
-| `geoserver.acl.client.cache.max-weight` | | Memory limit of the data access decisions, such as `512MB`. It overrides `heap-percent`. |
+| `geoserver.acl.client.cache.heap-percent` | `25` | Share of the heap for the data access decisions and their areas, from 1 to 100. Equal areas are held once, and take at most three quarters of this share. The requests need the rest of the heap: decisions with large geometries need a heap of 3 GB or more to cache them at a higher share. |
+| `geoserver.acl.client.cache.max-weight` | | Memory limit of the data access decisions and their areas, such as `512MB`. It overrides `heap-percent`. |
 | `geoserver.acl.client.cache.max-entries` | `10000` | Entry limit of the workspace admin decisions, and of the access summaries. |
 | `geoserver.acl.client.cache.executor` | `auto` | Threads computing the decisions missing from the cache: `auto` uses virtual threads on Java 24 and later, `virtual` always, `pool` never. |
 | `geoserver.acl.client.cache.pool-size` | twice the processors, at least 16 | Threads of the `pool` executor. |

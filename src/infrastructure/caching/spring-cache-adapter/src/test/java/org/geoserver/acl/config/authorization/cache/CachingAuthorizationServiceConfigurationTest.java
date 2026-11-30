@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.geoserver.acl.config.authorization.cache.AuthorizationCaches.ACCESS_SUMMARY;
 import static org.geoserver.acl.config.authorization.cache.AuthorizationCaches.ADMIN_ACCESS;
 import static org.geoserver.acl.config.authorization.cache.AuthorizationCaches.DATA_ACCESS;
+import static org.geoserver.acl.config.authorization.cache.AuthorizationCaches.GRANT_AREAS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -20,10 +21,14 @@ import com.github.benmanes.caffeine.cache.Policy.FixedExpiration;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.util.List;
+import org.geolatte.geom.Geometry;
+import org.geolatte.geom.codec.Wkt;
 import org.geoserver.acl.authorization.AccessInfo;
 import org.geoserver.acl.authorization.AccessRequest;
 import org.geoserver.acl.authorization.AuthorizationService;
+import org.geoserver.acl.authorization.cache.CachedGrant;
 import org.geoserver.acl.authorization.cache.CachingAuthorizationService;
+import org.geoserver.acl.authorization.cache.GeometryId;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.cache.autoconfigure.CacheAutoConfiguration;
@@ -39,7 +44,7 @@ import org.springframework.context.annotation.Configuration;
 
 class CachingAuthorizationServiceConfigurationTest {
 
-    private static final List<String> CACHE_NAMES = List.of(DATA_ACCESS, ADMIN_ACCESS, ACCESS_SUMMARY);
+    private static final List<String> CACHE_NAMES = List.of(DATA_ACCESS, GRANT_AREAS, ADMIN_ACCESS, ACCESS_SUMMARY);
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withUserConfiguration(CachingAuthorizationServiceConfiguration.class)
@@ -53,7 +58,9 @@ class CachingAuthorizationServiceConfigurationTest {
 
             assertThat(manager.getCacheNames()).containsAll(CACHE_NAMES);
             Object dataAccess = manager.getCache(DATA_ACCESS).getNativeCache();
-            assertThat(dataAccess).isSameAs(caches.dataAccess().synchronous());
+            assertThat(dataAccess).isSameAs(caches.dataAccess().grants().synchronous());
+            Object areas = manager.getCache(GRANT_AREAS).getNativeCache();
+            assertThat(areas).isSameAs(caches.dataAccess().areas().synchronous());
         });
     }
 
@@ -72,7 +79,8 @@ class CachingAuthorizationServiceConfigurationTest {
         runner.run(context -> {
             AuthorizationCaches caches = context.getBean(AuthorizationCaches.class);
 
-            FixedExpiration<AccessRequest, AccessInfo> expiry = caches.dataAccess()
+            FixedExpiration<AccessRequest, CachedGrant> expiry = caches.dataAccess()
+                    .grants()
                     .synchronous()
                     .policy()
                     .expireAfterWrite()
@@ -116,7 +124,21 @@ class CachingAuthorizationServiceConfigurationTest {
     void testServiceExpiry() {
         runner.withPropertyValues("geoserver.acl.client.cache.ttl=none", "geoserver.acl.client.cache.idle-expiry=PT10M")
                 .run(context -> {
-                    Policy<AccessRequest, AccessInfo> policy = dataAccessPolicy(context);
+                    Policy<AccessRequest, CachedGrant> policy = dataAccessPolicy(context);
+
+                    assertThat(policy.expireAfterWrite()).isEmpty();
+                    FixedExpiration<?, ?> idle = policy.expireAfterAccess().orElseThrow();
+                    assertThat(idle.getExpiresAfter()).isEqualTo(Duration.ofMinutes(10));
+                });
+    }
+
+    @Test
+    void testAreasExpireUnused() {
+        runner.withPropertyValues("geoserver.acl.client.cache.ttl=none", "geoserver.acl.client.cache.idle-expiry=PT10M")
+                .run(context -> {
+                    AuthorizationCaches caches = context.getBean(AuthorizationCaches.class);
+                    Policy<GeometryId, Geometry<?>> policy =
+                            policy(caches.dataAccess().areas());
 
                     assertThat(policy.expireAfterWrite()).isEmpty();
                     FixedExpiration<?, ?> idle = policy.expireAfterAccess().orElseThrow();
@@ -132,14 +154,18 @@ class CachingAuthorizationServiceConfigurationTest {
             AuthorizationService caching = context.getBean(AuthorizationService.class);
             AccessRequest request =
                     AccessRequest.builder().roles("ROLE_AUTHENTICATED").build();
-            when(delegate.getAccessInfo(request)).thenReturn(AccessInfo.ALLOW_ALL);
+            Geometry<?> area = Wkt.fromWkt("SRID=4326;POLYGON((0 0,0 1,1 1,1 0,0 0))");
+            when(delegate.getAccessInfo(request)).thenReturn(AccessInfo.ALLOW_ALL.withIntersectArea(area));
 
             caching.getAccessInfo(request);
             caching.getAccessInfo(request);
 
             verify(delegate, times(2)).getAccessInfo(request);
             AuthorizationCaches caches = context.getBean(AuthorizationCaches.class);
-            assertThat(caches.dataAccess().synchronous().getIfPresent(request)).isNull();
+            assertThat(caches.dataAccess().grants().synchronous().getIfPresent(request))
+                    .isNull();
+            assertThat(caches.dataAccess().areas().synchronous().getIfPresent(GeometryId.of(area)))
+                    .isNull();
         });
     }
 
@@ -153,9 +179,9 @@ class CachingAuthorizationServiceConfigurationTest {
         });
     }
 
-    private static Policy<AccessRequest, AccessInfo> dataAccessPolicy(AssertableApplicationContext context) {
+    private static Policy<AccessRequest, CachedGrant> dataAccessPolicy(AssertableApplicationContext context) {
         AuthorizationCaches caches = context.getBean(AuthorizationCaches.class);
-        return policy(caches.dataAccess());
+        return policy(caches.dataAccess().grants());
     }
 
     private static <K, V> Policy<K, V> policy(AsyncCache<K, V> cache) {

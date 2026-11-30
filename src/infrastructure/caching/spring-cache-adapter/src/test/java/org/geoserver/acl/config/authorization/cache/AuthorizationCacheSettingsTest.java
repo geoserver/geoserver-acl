@@ -116,6 +116,26 @@ class AuthorizationCacheSettingsTest {
         assertFailsNaming(POOL_SIZE);
     }
 
+    @Test
+    void testAreaExpiry() {
+        assertThat(areaExpiry("PT30S", "none")).isEqualTo(Duration.ofSeconds(30));
+        assertThat(areaExpiry("none", "PT10M")).isEqualTo(Duration.ofMinutes(10));
+        assertThat(areaExpiry("PT1M", "PT10M")).isEqualTo(Duration.ofMinutes(10));
+        assertThat(areaExpiry("none", "none")).isNull();
+    }
+
+    // a time-to-live of zero turns the cache off: the areas must not outlive the decisions
+    @Test
+    void testZeroTtlAreaExpiry() {
+        assertThat(areaExpiry("PT0S", "PT10M")).isEqualTo(Duration.ZERO);
+    }
+
+    private Duration areaExpiry(String ttl, String idleExpiry) {
+        environment.setProperty(TTL, ttl);
+        environment.setProperty(IDLE_EXPIRY, idleExpiry);
+        return AuthorizationCacheSettings.from(environment).areaExpiry();
+    }
+
     private void assertFailsNaming(String property) {
         assertThatThrownBy(() -> AuthorizationCacheSettings.from(environment))
                 .isInstanceOf(IllegalArgumentException.class)

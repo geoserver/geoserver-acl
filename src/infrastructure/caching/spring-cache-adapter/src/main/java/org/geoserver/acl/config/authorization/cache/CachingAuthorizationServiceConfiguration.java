@@ -78,7 +78,8 @@ public class CachingAuthorizationServiceConfiguration {
     private static void logSettings(AuthorizationCacheSettings settings, long maxHeapBytes) {
         long maxWeightMegabytes = settings.maximumWeight(maxHeapBytes) / MEGABYTE;
         log.info(
-                "ACL authorization caches: data access decisions up to {} MB, admin decisions and summaries up to {}"
+                "ACL authorization caches: data access decisions and their areas up to {} MB, admin decisions and"
+                        + " summaries up to {}"
                         + " entries each, time-to-live {}, idle expiry {}",
                 maxWeightMegabytes,
                 settings.maxEntries(),

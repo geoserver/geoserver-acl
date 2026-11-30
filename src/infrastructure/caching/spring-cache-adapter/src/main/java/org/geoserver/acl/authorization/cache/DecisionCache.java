@@ -11,6 +11,8 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 
@@ -42,11 +44,77 @@ final class DecisionCache<K, V> {
     /** Waits for the decision, and throws the exception of a failed load as thrown by the loader. */
     V get(K key, Function<K, V> loader) {
         CompletableFuture<V> load = cache.get(key, (k, cacheExecutor) -> loadAsync(k, loader));
-        V decision = join(key, load);
+        V decision = join(key, load, load);
         if (keepsNothing) {
             cache.asMap().remove(key, load);
         }
         return decision;
+    }
+
+    /**
+     * Waits for the value as {@link #get(Object, Function)} does. If this call loaded the value, afterLoad runs once
+     * the cache counts its weight. Caffeine counts a load when it handles its completion, and that may happen after
+     * the caller wakes up. Replacing the completed load with itself counts it at once.
+     */
+    V get(K key, Function<K, V> loader, Runnable afterLoad) {
+        AtomicBoolean started = new AtomicBoolean();
+        CompletableFuture<V> load = cache.get(key, (k, cacheExecutor) -> {
+            started.set(true);
+            return loadAsync(k, loader);
+        });
+        V value = join(key, load, load);
+        if (started.get()) {
+            cache.asMap().replace(key, load, load);
+            afterLoad.run();
+        }
+        if (keepsNothing) {
+            cache.asMap().remove(key, load);
+        }
+        return value;
+    }
+
+    /**
+     * Waits for a value held by the cache in another form. The caller that loads the value gets it as loaded, and
+     * does not wait for its stored form. The other callers rebuild the value from its stored form.
+     */
+    <R> R get(K key, Function<K, R> loader, Function<R, V> toStored, Function<V, R> fromStored) {
+        AtomicReference<CompletableFuture<R>> started = new AtomicReference<>();
+        CompletableFuture<V> stored = cache.get(key, (k, cacheExecutor) -> {
+            CompletableFuture<R> loaded = new CompletableFuture<>();
+            started.set(loaded);
+            return loadAsync(k, loader, toStored, loaded);
+        });
+        CompletableFuture<R> loaded = started.get();
+        R value;
+        if (loaded == null) {
+            value = fromStored.apply(join(key, stored, stored));
+        } else {
+            value = join(key, stored, loaded);
+        }
+        if (keepsNothing) {
+            cache.asMap().remove(key, stored);
+        }
+        return value;
+    }
+
+    /** Stores the value unless the key holds one: returns the value held then, or else the given value. */
+    V share(K key, V value) {
+        CompletableFuture<V> held = cache.asMap().putIfAbsent(key, CompletableFuture.completedFuture(value));
+        V heldValue = held == null ? null : valueIfReady(held);
+        return heldValue == null ? value : heldValue;
+    }
+
+    /** Removes the entry of the key if it still holds this value. */
+    void removeStored(K key, V value) {
+        CompletableFuture<V> held = cache.getIfPresent(key);
+        if (held != null && valueIfReady(held) == value) {
+            cache.asMap().remove(key, held);
+        }
+    }
+
+    /** Whether the cache drops each value once its callers have it: a time-to-live of zero. */
+    boolean keepsNothing() {
+        return keepsNothing;
     }
 
     /** Removes the decisions and the loads still running, and returns about how many there were. */
@@ -62,6 +130,36 @@ final class DecisionCache<K, V> {
         return load;
     }
 
+    private <R> CompletableFuture<V> loadAsync(
+            K key, Function<K, R> loader, Function<R, V> toStored, CompletableFuture<R> loaded) {
+        CompletableFuture<V> stored = new CompletableFuture<>();
+        loadExecutor.execute(() -> complete(loaded, stored, key, loader, toStored));
+        return stored;
+    }
+
+    /**
+     * Completes the loaded value, then its stored form. A failed load fails both with the same cancellation:
+     * Caffeine logs other failures.
+     */
+    private static <K, R, V> void complete(
+            CompletableFuture<R> loaded,
+            CompletableFuture<V> stored,
+            K key,
+            Function<K, R> loader,
+            Function<R, V> toStored) {
+        R value;
+        try {
+            value = loader.apply(key);
+        } catch (RuntimeException | Error e) {
+            CancellationException failure = cancellation(e);
+            loaded.completeExceptionally(failure);
+            stored.completeExceptionally(failure);
+            return;
+        }
+        loaded.complete(value);
+        complete(stored, value, toStored);
+    }
+
     private static <K, V> void complete(CompletableFuture<V> load, K key, Function<K, V> loader) {
         try {
             load.complete(loader.apply(key));
@@ -74,13 +172,21 @@ final class DecisionCache<K, V> {
         return new FailedLoad(failure);
     }
 
-    private V join(K key, CompletableFuture<V> load) {
+    /** Waits for the result of the entry. If it failed, removes the entry and throws the failure of the loader. */
+    private <R> R join(K key, CompletableFuture<V> entry, CompletableFuture<R> result) {
         try {
-            return load.join();
+            return result.join();
         } catch (CancellationException | CompletionException e) {
-            cache.asMap().remove(key, load);
+            cache.asMap().remove(key, entry);
             throw unwrap(e);
         }
+    }
+
+    private static <T> @Nullable T valueIfReady(CompletableFuture<T> future) {
+        if (future.isDone() && !future.isCompletedExceptionally()) {
+            return future.join();
+        }
+        return null;
     }
 
     /**

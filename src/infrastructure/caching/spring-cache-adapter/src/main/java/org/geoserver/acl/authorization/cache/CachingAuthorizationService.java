@@ -32,24 +32,28 @@ import org.springframework.context.event.EventListener;
  * the load of its own key, and callers of the same key share one load. An eviction also removes the
  * loads still running: their callers get the decision, and the cache does not keep it.
  *
+ * <p>The data access decisions hold one copy of each distinct area, shared by the decisions with
+ * equal areas.
+ *
  * @see DecisionCache
+ * @see SharedAreaDecisions
  */
 @Slf4j(topic = "org.geoserver.acl.authorization.cache")
 public class CachingAuthorizationService extends ForwardingAuthorizationService {
 
-    private final DecisionCache<AccessRequest, AccessInfo> ruleAccessCache;
+    private final SharedAreaDecisions ruleAccessCache;
     private final DecisionCache<AdminAccessRequest, AdminAccessInfo> adminRuleAccessCache;
     private final DecisionCache<AccessSummaryRequest, AccessSummary> viewablesCache;
 
     public CachingAuthorizationService(
             @NonNull AuthorizationService delegate,
-            @NonNull AsyncCache<AccessRequest, AccessInfo> dataAccessCache,
+            @NonNull DataAccessCaches dataAccessCaches,
             @NonNull AsyncCache<AdminAccessRequest, AdminAccessInfo> adminAccessCache,
             @NonNull AsyncCache<AccessSummaryRequest, AccessSummary> viewablesCache,
             @NonNull Executor loadExecutor) {
         super(delegate);
 
-        this.ruleAccessCache = new DecisionCache<>(dataAccessCache, loadExecutor);
+        this.ruleAccessCache = new SharedAreaDecisions(dataAccessCaches, loadExecutor);
         this.adminRuleAccessCache = new DecisionCache<>(adminAccessCache, loadExecutor);
         this.viewablesCache = new DecisionCache<>(viewablesCache, loadExecutor);
     }
