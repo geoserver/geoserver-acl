@@ -35,7 +35,7 @@ from geoserver_acl_client import (
     Rule,
 )
 
-IMAGE = os.environ.get("ACL_IMAGE", "geoservercloud/geoserver-acl:3.0-SNAPSHOT")
+IMAGE = os.environ.get("ACL_IMAGE", "geoservercloud/geoserver-acl:3.1-SNAPSHOT")
 
 
 @pytest.fixture(scope="module")
