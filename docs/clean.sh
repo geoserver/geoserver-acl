@@ -6,6 +6,9 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+# The paths below are relative to the docs directory, wherever the script is called from.
+cd "$SCRIPT_DIR"
+
 echo "🧹 Cleaning GeoServer ACL Documentation"
 echo "======================================="
 

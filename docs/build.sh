@@ -10,6 +10,9 @@ BANNER_MESSAGE="$2"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VENV_DIR="${SCRIPT_DIR}/.venv"
 
+# The paths below are relative to the docs directory, wherever the script is called from.
+cd "$SCRIPT_DIR"
+
 echo "🏗️  Building GeoServer ACL Documentation"
 echo "========================================"
 

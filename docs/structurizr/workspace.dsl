@@ -67,8 +67,6 @@ workspace {
             title "Container diagram for GeoServer with ACL Plugin"
             description "Shows the containers that make up GeoServer with the ACL Plugin"
         }
-
-        theme default
     }
 }
 
