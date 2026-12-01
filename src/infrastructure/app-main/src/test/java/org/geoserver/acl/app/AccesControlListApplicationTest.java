@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.smile.SmileFactory;
+import com.github.benmanes.caffeine.cache.Policy;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.URI;
@@ -15,6 +16,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.Map;
 import java.util.concurrent.Executor;
@@ -23,8 +25,12 @@ import org.apache.tomcat.util.threads.VirtualThreadExecutor;
 import org.geolatte.geom.ByteBuffer;
 import org.geolatte.geom.Geometry;
 import org.geolatte.geom.codec.Wkb;
+import org.geoserver.acl.authorization.AccessRequest;
+import org.geoserver.acl.authorization.cache.CachedGrant;
+import org.geoserver.acl.authorization.cache.GeometryId;
 import org.geoserver.acl.autoconfigure.security.SecurityConfigProperties;
 import org.geoserver.acl.autoconfigure.security.SecurityConfigProperties.PreauthHeaders;
+import org.geoserver.acl.config.authorization.cache.AuthorizationCaches;
 import org.geoserver.acl.webapi.v1.model.Rule;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledForJreRange;
@@ -36,6 +42,7 @@ import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.tomcat.TomcatWebServer;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
+import org.springframework.cache.CacheManager;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -54,6 +61,12 @@ class AccesControlListApplicationTest extends AbstractAccesControlListApplicatio
 
     @Autowired
     private ApplicationContext context;
+
+    @Autowired
+    private AuthorizationCaches authorizationCaches;
+
+    @Autowired
+    private CacheManager cacheManager;
 
     @LocalServerPort
     private int port;
@@ -101,6 +114,29 @@ class AccesControlListApplicationTest extends AbstractAccesControlListApplicatio
         Executor executor =
                 server.getTomcat().getConnector().getProtocolHandler().getExecutor();
         assertThat(executor).isInstanceOf(VirtualThreadExecutor.class);
+    }
+
+    // the service evicts on rule changes, gives the memory of idle decisions back, and leaves most of the heap to
+    // the requests: at half of a 1.6 GB heap, the cold scenario of the large benchmark ran out of memory
+    @Test
+    void testServiceCacheSettings() {
+        Policy<AccessRequest, CachedGrant> policy =
+                authorizationCaches.dataAccess().grants().synchronous().policy();
+        long quarterOfTheHeap = Runtime.getRuntime().maxMemory() / 100 * 25;
+
+        assertThat(policy.expireAfterWrite()).isEmpty();
+        assertThat(policy.expireAfterAccess().orElseThrow().getExpiresAfter()).isEqualTo(Duration.ofMinutes(10));
+        assertThat(policy.eviction().orElseThrow().getMaximum()).isEqualTo(quarterOfTheHeap);
+        Policy<GeometryId, Geometry<?>> areas =
+                authorizationCaches.dataAccess().areas().synchronous().policy();
+        assertThat(areas.eviction().orElseThrow().getMaximum()).isEqualTo(quarterOfTheHeap - quarterOfTheHeap / 4);
+        assertThat(areas.expireAfterAccess().orElseThrow().getExpiresAfter()).isEqualTo(Duration.ofMinutes(10));
+        assertThat(cacheManager.getCacheNames())
+                .contains(
+                        AuthorizationCaches.DATA_ACCESS,
+                        AuthorizationCaches.GRANT_AREAS,
+                        AuthorizationCaches.ADMIN_ACCESS,
+                        AuthorizationCaches.ACCESS_SUMMARY);
     }
 
     @Test

@@ -28,6 +28,7 @@ import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.BinaryOperator;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -374,7 +375,7 @@ public class AuthorizationServiceImpl implements AuthorizationService {
                 ret.intersectArea(moreAccess.intersectArea());
             }
         } else {
-            ret.intersectArea(org.geolatte.geom.jts.JTS.from(unionIntersects));
+            ret.intersectArea(toGeolatteNormalized(unionIntersects));
         }
         if (unionClip == null) {
             if (baseClip != null && moreIntersects != null) {
@@ -383,8 +384,17 @@ public class AuthorizationServiceImpl implements AuthorizationService {
                 ret.clipArea(moreAccess.clipArea());
             }
         } else {
-            ret.clipArea(org.geolatte.geom.jts.JTS.from(unionClip));
+            ret.clipArea(toGeolatteNormalized(unionClip));
         }
+    }
+
+    /**
+     * Converts an area computed here to geolatte, in JTS normal form. Equal areas then get equal coordinates,
+     * whatever the ring start and orientation produced by the overlay, and caches can share them.
+     */
+    private static org.geolatte.geom.Geometry<?> toGeolatteNormalized(Geometry area) {
+        org.geolatte.geom.Geometry<?> geolatteArea = org.geolatte.geom.jts.JTS.from(area);
+        return AreaNormalizer.normalize(geolatteArea);
     }
 
     @Nullable
@@ -594,7 +604,7 @@ public class AuthorizationServiceImpl implements AuthorizationService {
         if (area != null) {
             // if we have a clip area we apply clip type since is more restrictive,
             // otherwise we keep the intersect
-            org.geolatte.geom.Geometry<?> finalArea = org.geolatte.geom.jts.JTS.from(area);
+            org.geolatte.geom.Geometry<?> finalArea = toGeolatteNormalized(area);
             if (atLeastOneClip) {
                 accessInfo.clipArea(finalArea);
             } else {
@@ -727,7 +737,9 @@ public class AuthorizationServiceImpl implements AuthorizationService {
             // used to be: for(role: finalRoleFilter) getRulesByRole(filter, role);,
             // conflated to a single query with all roles here
             List<Rule> rules = getRulesByRoleIncludeDefault(filter);
-            finalRoleFilter.forEach(r -> ret.put(r, new ArrayList<>()));
+            // the areas of the roles are combined in this order: it must not change between JVMs
+            Set<String> sortedRoles = new TreeSet<>(finalRoleFilter);
+            sortedRoles.forEach(r -> ret.put(r, new ArrayList<>()));
             for (Rule rule : rules) {
                 String rolename = rule.identifier().rolename();
                 boolean isdefault = null == rolename;

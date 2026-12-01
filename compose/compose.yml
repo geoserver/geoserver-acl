@@ -35,6 +35,8 @@ services:
       - PG_SCHEMA=acl
       - PG_USER=acl
       - PG_PASSWORD=acls3cr3t
+      - GEOSERVER_BUS_ENABLED=true
+      - RABBITMQ_HOST=rabbitmq
         #- SPRING_PROFILES_ACTIVE=logging-debug-requests
       # uncomment for remote debugging
       #- JAVA_OPTS=-Xdebug -agentlib:jdwp=transport=dt_socket,address=*:15005,server=y,suspend=n
@@ -42,9 +44,29 @@ services:
       acldb:
         condition: service_healthy
         required: true    
+      rabbitmq:
+        condition: service_healthy
+        required: true
     ports:
       - 8180:8080
       - 8181:8081
+    deploy:
+      resources:
+        limits:
+          cpus: '4.0'
+          memory: 2G
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    tmpfs:
+      - /var/lib/rabbitmq
+    restart: unless-stopped
+    healthcheck:
+      test: rabbitmq-diagnostics is_running
+      start_period: 10s
+      interval: 15s
+      timeout: 30s
+      retries: 3
     deploy:
       resources:
         limits:

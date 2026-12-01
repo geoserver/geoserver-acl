@@ -1,0 +1,52 @@
+# Runs the benchmarks briefly, to check that they still work. Numbers taken on a shared runner mean
+# nothing: the job fails on errors only. The real runs happen on a dedicated host (benchmarks/README.md).
+
+name: Benchmarks smoke test
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'benchmarks/**'
+      - 'compose/**'
+      - '.github/workflows/benchmarks.yaml'
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Benchmarks smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+    - name: Setup Java
+      uses: actions/setup-java@v6
+      with:
+        distribution: 'temurin'
+        java-version: '25'
+        cache: 'maven'
+    - name: Setup Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+
+    - name: Build and install without tests
+      run: |
+        ./mvnw install -DskipTests -ntp -T4
+
+    - name: Build docker image
+      run: |
+        make build-image
+
+    - name: Run the benchmarks briefly
+      run: |
+        make benchmark-smoke
+
+    - name: Upload the results
+      if: failure()
+      uses: actions/upload-artifact@v7
+      with:
+        name: benchmark-smoke-results
+        path: benchmarks/target/smoke

@@ -5,17 +5,36 @@
 package org.geoserver.acl.authorization.cache;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.github.benmanes.caffeine.cache.AsyncCache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 import java.util.stream.Stream;
+import org.geolatte.geom.Geometry;
+import org.geolatte.geom.codec.Wkt;
 import org.geoserver.acl.authorization.AccessInfo;
 import org.geoserver.acl.authorization.AccessRequest;
 import org.geoserver.acl.authorization.AccessSummary;
@@ -27,34 +46,73 @@ import org.geoserver.acl.domain.adminrules.AdminRule;
 import org.geoserver.acl.domain.adminrules.AdminRuleEvent;
 import org.geoserver.acl.domain.rules.Rule;
 import org.geoserver.acl.domain.rules.RuleEvent;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class CachingAuthorizationServiceTest {
 
+    private static final long TIMEOUT_SECONDS = 5;
+
+    private static final String AREA = "SRID=4326;MULTIPOLYGON(((0 0,0 10,10 10,10 0,0 0)))";
+    private static final String OTHER_AREA = "SRID=4326;MULTIPOLYGON(((0 0,0 5,5 5,5 0,0 0)))";
+
     private CachingAuthorizationService caching;
     private AuthorizationService delegate;
-    private ConcurrentMap<AccessRequest, AccessInfo> dataAccessCache;
-    private ConcurrentMap<AdminAccessRequest, AdminAccessInfo> adminAccessCache;
-    private ConcurrentMap<AccessSummaryRequest, AccessSummary> viewablesCache;
+    private AsyncCache<AccessRequest, CachedGrant> grantsCache;
+    private AsyncCache<GeometryId, Geometry<?>> areasCache;
+    private AsyncCache<AdminAccessRequest, AdminAccessInfo> adminAccessCache;
+    private AsyncCache<AccessSummaryRequest, AccessSummary> viewablesCache;
+    private final ExecutorService loadExecutor = Executors.newCachedThreadPool();
+    private final ExecutorService callers = Executors.newCachedThreadPool();
 
     @BeforeEach
     void setUp() {
         delegate = mock(AuthorizationService.class);
-        dataAccessCache = new ConcurrentHashMap<>();
-        adminAccessCache = new ConcurrentHashMap<>();
-        viewablesCache = new ConcurrentHashMap<>();
-        caching = new CachingAuthorizationService(delegate, dataAccessCache, adminAccessCache, viewablesCache);
+        grantsCache = Caffeine.newBuilder().buildAsync();
+        areasCache = Caffeine.newBuilder().buildAsync();
+        adminAccessCache = Caffeine.newBuilder().buildAsync();
+        viewablesCache = Caffeine.newBuilder().buildAsync();
+        caching = newCachingService();
+    }
+
+    @AfterEach
+    void tearDown() {
+        callers.shutdownNow();
+        loadExecutor.shutdownNow();
+    }
+
+    private CachingAuthorizationService newCachingService() {
+        return new CachingAuthorizationService(
+                delegate, dataAccessCaches(), adminAccessCache, viewablesCache, loadExecutor);
+    }
+
+    private DataAccessCaches dataAccessCaches() {
+        return new DataAccessCaches(grantsCache, areasCache, new AreaBudget(Long.MAX_VALUE));
     }
 
     @Test
     void testCachingAuthorizationService() {
         Class<NullPointerException> npe = NullPointerException.class;
         assertThrows(
-                npe, () -> new CachingAuthorizationService(null, dataAccessCache, adminAccessCache, viewablesCache));
-        assertThrows(npe, () -> new CachingAuthorizationService(delegate, null, adminAccessCache, viewablesCache));
-        assertThrows(npe, () -> new CachingAuthorizationService(delegate, dataAccessCache, null, viewablesCache));
-        assertThrows(npe, () -> new CachingAuthorizationService(delegate, dataAccessCache, adminAccessCache, null));
+                npe,
+                () -> new CachingAuthorizationService(
+                        null, dataAccessCaches(), adminAccessCache, viewablesCache, loadExecutor));
+        assertThrows(
+                npe,
+                () -> new CachingAuthorizationService(delegate, null, adminAccessCache, viewablesCache, loadExecutor));
+        assertThrows(
+                npe,
+                () -> new CachingAuthorizationService(
+                        delegate, dataAccessCaches(), null, viewablesCache, loadExecutor));
+        assertThrows(
+                npe,
+                () -> new CachingAuthorizationService(
+                        delegate, dataAccessCaches(), adminAccessCache, null, loadExecutor));
+        assertThrows(
+                npe,
+                () -> new CachingAuthorizationService(
+                        delegate, dataAccessCaches(), adminAccessCache, viewablesCache, null));
     }
 
     @Test
@@ -69,7 +127,7 @@ class CachingAuthorizationServiceTest {
         assertSame(expected, r1);
         assertSame(r1, r2);
         assertSame(r2, r3);
-        assertSame(expected, this.dataAccessCache.get(req));
+        assertSame(expected, grantsMap().get(req).decision());
         verify(delegate, times(1)).getAccessInfo(req);
     }
 
@@ -92,8 +150,396 @@ class CachingAuthorizationServiceTest {
         assertSame(expected, r1);
         assertSame(r1, r2);
         assertSame(r2, r3);
-        assertSame(expected, this.adminAccessCache.get(req));
+        assertSame(expected, adminAccessCache.synchronous().getIfPresent(req));
         verify(delegate, times(1)).getAdminAuthorization(req);
+    }
+
+    // a rule change during a load must not leave the decision of the old rules in the cache
+    @Test
+    void testClearDuringLoad() throws Exception {
+        AccessRequest req = AccessRequest.builder().roles("ROLE_AUTHENTICATED").build();
+        AccessInfo before = AccessInfo.DENY_ALL.withMatchingRules(List.of("1"));
+        AccessInfo after = AccessInfo.ALLOW_ALL.withMatchingRules(List.of("2"));
+        CountDownLatch loading = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        when(delegate.getAccessInfo(req))
+                .thenAnswer(invocation -> answerWhenReleased(loading, release, before))
+                .thenReturn(after);
+
+        Future<AccessInfo> first = callers.submit(() -> caching.getAccessInfo(req));
+        await(loading);
+        caching.onRuleEventEvictAll(RuleEvent.updated(Rule.allow().withId("r1")));
+        release.countDown();
+
+        assertThat(first.get(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isSameAs(before);
+        assertThat(caching.getAccessInfo(req)).isSameAs(after);
+    }
+
+    @Test
+    void testSameKeyOneLoad() throws Exception {
+        AccessRequest req = AccessRequest.builder().roles("ROLE_AUTHENTICATED").build();
+        AccessInfo expected = AccessInfo.ALLOW_ALL.withMatchingRules(List.of("1"));
+        CountDownLatch loading = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        when(delegate.getAccessInfo(req)).thenAnswer(invocation -> answerWhenReleased(loading, release, expected));
+
+        Future<AccessInfo> first = callers.submit(() -> caching.getAccessInfo(req));
+        await(loading);
+        FutureTask<AccessInfo> second = new FutureTask<>(() -> caching.getAccessInfo(req));
+        Thread secondCaller = new Thread(second);
+        secondCaller.start();
+        awaitWaiting(secondCaller);
+        release.countDown();
+
+        assertThat(first.get(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isSameAs(expected);
+        assertThat(second.get(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isSameAs(expected);
+        verify(delegate, times(1)).getAccessInfo(req);
+    }
+
+    @Test
+    void testOtherKeyNoWait() throws Exception {
+        AccessRequest blocked = AccessRequest.builder().roles("ROLE_A").build();
+        AccessRequest other = AccessRequest.builder().roles("ROLE_B").build();
+        AccessInfo expected = AccessInfo.ALLOW_ALL.withMatchingRules(List.of("2"));
+        CountDownLatch loading = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        when(delegate.getAccessInfo(blocked))
+                .thenAnswer(invocation -> answerWhenReleased(loading, release, AccessInfo.DENY_ALL));
+        when(delegate.getAccessInfo(other)).thenReturn(expected);
+
+        Future<AccessInfo> first = callers.submit(() -> caching.getAccessInfo(blocked));
+        await(loading);
+        Future<AccessInfo> second = callers.submit(() -> caching.getAccessInfo(other));
+
+        assertThat(second.get(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isSameAs(expected);
+        release.countDown();
+        assertThat(first.get(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isSameAs(AccessInfo.DENY_ALL);
+    }
+
+    // a cancellation is an IllegalStateException with the same message: the type must match exactly
+    @Test
+    void testFailedLoadNotCached() {
+        AccessRequest req = AccessRequest.builder().roles("ROLE_AUTHENTICATED").build();
+        AccessInfo expected = AccessInfo.ALLOW_ALL.withMatchingRules(List.of("1"));
+        when(delegate.getAccessInfo(req))
+                .thenThrow(new IllegalStateException("service unavailable"))
+                .thenReturn(expected);
+
+        assertThatThrownBy(() -> caching.getAccessInfo(req))
+                .isExactlyInstanceOf(IllegalStateException.class)
+                .hasMessage("service unavailable");
+        assertThat(caching.getAccessInfo(req)).isSameAs(expected);
+        verify(delegate, times(2)).getAccessInfo(req);
+    }
+
+    // a time-to-live of zero is how vanilla GeoServer turns the cache off
+    @Test
+    void testZeroTtlKeepsNothing() {
+        grantsCache = Caffeine.newBuilder().expireAfterWrite(Duration.ZERO).buildAsync();
+        caching = newCachingService();
+        AccessRequest req = AccessRequest.builder().roles("ROLE_AUTHENTICATED").build();
+        when(delegate.getAccessInfo(req)).thenReturn(AccessInfo.ALLOW_ALL);
+
+        caching.getAccessInfo(req);
+        caching.getAccessInfo(req);
+
+        verify(delegate, times(2)).getAccessInfo(req);
+        assertThat(grantsMap()).isEmpty();
+    }
+
+    // the caller reports the failure: Caffeine must not log a stack trace for each failed load
+    @Test
+    void testFailedLoadNotLogged() throws InterruptedException {
+        AccessRequest req = AccessRequest.builder().roles("ROLE_AUTHENTICATED").build();
+        when(delegate.getAccessInfo(req)).thenThrow(new IllegalStateException("service unavailable"));
+        List<LogRecord> warnings = new ArrayList<>();
+        Handler handler = new Handler() {
+            @Override
+            public void publish(LogRecord logRecord) {
+                warnings.add(logRecord);
+            }
+
+            @Override
+            public void flush() {}
+
+            @Override
+            public void close() {}
+        };
+        Logger caffeine = Logger.getLogger("com.github.benmanes.caffeine.cache.LocalAsyncCache");
+        caffeine.addHandler(handler);
+        try {
+            assertThatThrownBy(() -> caching.getAccessInfo(req)).isInstanceOf(IllegalStateException.class);
+            awaitLoadCallbacks();
+        } finally {
+            caffeine.removeHandler(handler);
+        }
+
+        assertThat(warnings)
+                .filteredOn(logRecord -> logRecord.getLevel().intValue() >= Level.WARNING.intValue())
+                .isEmpty();
+    }
+
+    // a decision heavier than the whole cache is evicted at once, its caller still gets it
+    @Test
+    void testHeavyDecisionReturned() {
+        grantsCache = Caffeine.newBuilder()
+                .maximumWeight(1)
+                .weigher((AccessRequest key, CachedGrant value) -> 10)
+                .buildAsync();
+        caching = newCachingService();
+        AccessRequest req = AccessRequest.builder().roles("ROLE_AUTHENTICATED").build();
+        AccessInfo expected = AccessInfo.ALLOW_ALL.withMatchingRules(List.of("1"));
+        when(delegate.getAccessInfo(req)).thenReturn(expected);
+
+        assertThat(caching.getAccessInfo(req)).isSameAs(expected);
+    }
+
+    @Test
+    void testEqualAreasShared() {
+        AccessRequest req1 = request("ROLE_A").withLayer("l1");
+        AccessRequest req2 = req1.withLayer("l2");
+        when(delegate.getAccessInfo(any())).thenAnswer(invocation -> allowedIn(AREA));
+
+        caching.getAccessInfo(req1);
+        caching.getAccessInfo(req2);
+        AccessInfo hit1 = caching.getAccessInfo(req1);
+        AccessInfo hit2 = caching.getAccessInfo(req2);
+
+        assertThat(hit1.intersectArea()).isSameAs(hit2.intersectArea());
+        assertThat(areasMap()).hasSize(1);
+    }
+
+    @Test
+    void testBothAreasShared() {
+        AccessRequest req = request("ROLE_A");
+        when(delegate.getAccessInfo(req))
+                .thenAnswer(invocation -> allowedIn(AREA).withClipArea(area(OTHER_AREA)));
+
+        caching.getAccessInfo(req);
+        AccessInfo hit = caching.getAccessInfo(req);
+
+        assertThat(hit.intersectArea()).isEqualTo(area(AREA));
+        assertThat(hit.clipArea()).isEqualTo(area(OTHER_AREA));
+        assertThat(areasMap()).hasSize(2);
+    }
+
+    @Test
+    void testClipOnlyArea() {
+        AccessRequest req = request("ROLE_A");
+        when(delegate.getAccessInfo(req)).thenAnswer(invocation -> AccessInfo.ALLOW_ALL.withClipArea(area(AREA)));
+
+        caching.getAccessInfo(req);
+        AccessInfo hit = caching.getAccessInfo(req);
+
+        assertThat(hit.intersectArea()).isNull();
+        assertThat(hit.clipArea()).isEqualTo(area(AREA));
+    }
+
+    // level 2 may reject a new area at once: the caller of the load must not read it there
+    @Test
+    void testLoaderGetsOwnDecision() {
+        AccessRequest req = request("ROLE_A");
+        AccessInfo loaded = allowedIn(AREA);
+        when(delegate.getAccessInfo(req)).thenReturn(loaded);
+
+        assertThat(caching.getAccessInfo(req)).isSameAs(loaded);
+    }
+
+    @Test
+    void testEvictedAreaReloadsOnce() throws Exception {
+        List<AccessRequest> keys = Stream.of("l1", "l2", "l3", "l4")
+                .map(layer -> request("ROLE_A").withLayer(layer))
+                .toList();
+        CountDownLatch reloading = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger calls = new AtomicInteger();
+        when(delegate.getAccessInfo(any())).thenAnswer(invocation -> {
+            if (calls.incrementAndGet() > keys.size()) {
+                return answerWhenReleased(reloading, release, allowedIn(AREA));
+            }
+            return allowedIn(AREA);
+        });
+        keys.forEach(key -> caching.getAccessInfo(key));
+        keys.forEach(key -> caching.getAccessInfo(key));
+        areasCache.synchronous().invalidateAll();
+
+        List<FutureTask<AccessInfo>> hits = keys.stream()
+                .map(key -> new FutureTask<>(() -> caching.getAccessInfo(key)))
+                .toList();
+        List<Thread> threads = hits.stream().map(Thread::new).toList();
+        threads.forEach(Thread::start);
+        await(reloading);
+        for (Thread thread : threads) {
+            awaitWaiting(thread);
+        }
+        release.countDown();
+
+        for (FutureTask<AccessInfo> hit : hits) {
+            assertThat(hit.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).intersectArea())
+                    .isEqualTo(area(AREA));
+        }
+        verify(delegate, times(keys.size() + 1)).getAccessInfo(any());
+    }
+
+    @Test
+    void testChangedAreaReloadsKey() {
+        AccessRequest req = request("ROLE_A");
+        when(delegate.getAccessInfo(req))
+                .thenAnswer(invocation -> allowedIn(AREA))
+                .thenAnswer(invocation -> allowedIn(OTHER_AREA));
+        caching.getAccessInfo(req);
+        caching.getAccessInfo(req);
+        areasCache.synchronous().invalidateAll();
+
+        AccessInfo afterChange = caching.getAccessInfo(req);
+
+        assertThat(afterChange.intersectArea()).isEqualTo(area(OTHER_AREA));
+        assertThat(caching.getAccessInfo(req).intersectArea()).isEqualTo(area(OTHER_AREA));
+    }
+
+    // the caller that reloads may get the old decision, the next request must not
+    @Test
+    void testClearDuringAreaReload() throws Exception {
+        AccessRequest req = request("ROLE_A");
+        AccessInfo after = allowedIn(OTHER_AREA);
+        CountDownLatch reloading = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        when(delegate.getAccessInfo(req))
+                .thenAnswer(invocation -> allowedIn(AREA))
+                .thenAnswer(invocation -> answerWhenReleased(reloading, release, allowedIn(AREA)))
+                .thenReturn(after);
+        caching.getAccessInfo(req);
+        caching.getAccessInfo(req);
+        areasCache.synchronous().invalidateAll();
+
+        Future<AccessInfo> hit = callers.submit(() -> caching.getAccessInfo(req));
+        await(reloading);
+        caching.onRuleEventEvictAll(RuleEvent.updated(Rule.allow().withId("r1")));
+        release.countDown();
+
+        assertThat(hit.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).intersectArea()).isEqualTo(area(AREA));
+        assertThat(caching.getAccessInfo(req)).isSameAs(after);
+    }
+
+    @Test
+    void testFailedReloadNotKept() {
+        AccessRequest req = request("ROLE_A");
+        when(delegate.getAccessInfo(req))
+                .thenAnswer(invocation -> allowedIn(AREA))
+                .thenThrow(new IllegalStateException("service unavailable"))
+                .thenAnswer(invocation -> allowedIn(AREA));
+        caching.getAccessInfo(req);
+        caching.getAccessInfo(req);
+        areasCache.synchronous().invalidateAll();
+
+        assertThatThrownBy(() -> caching.getAccessInfo(req))
+                .isExactlyInstanceOf(IllegalStateException.class)
+                .hasMessage("service unavailable");
+        assertThat(caching.getAccessInfo(req).intersectArea()).isEqualTo(area(AREA));
+        verify(delegate, times(3)).getAccessInfo(req);
+    }
+
+    @Test
+    void testClearEmptiesBothLevels() {
+        AccessRequest req = request("ROLE_A");
+        when(delegate.getAccessInfo(req)).thenAnswer(invocation -> allowedIn(AREA));
+        caching.getAccessInfo(req);
+        caching.getAccessInfo(req);
+        assertThat(areasMap()).hasSize(1);
+
+        caching.onRuleEventEvictAll(RuleEvent.updated(Rule.allow().withId("r1")));
+
+        assertThat(grantsMap()).isEmpty();
+        assertThat(areasMap()).isEmpty();
+    }
+
+    // with a time-to-live of zero, the callers sharing a load must not reload its area from the empty level 2
+    @Test
+    void testZeroTtlSharedLoad() throws Exception {
+        grantsCache = Caffeine.newBuilder().expireAfterWrite(Duration.ZERO).buildAsync();
+        areasCache = Caffeine.newBuilder().expireAfterAccess(Duration.ZERO).buildAsync();
+        caching = newCachingService();
+        AccessRequest req = request("ROLE_A");
+        CountDownLatch loading = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        when(delegate.getAccessInfo(req))
+                .thenAnswer(invocation -> answerWhenReleased(loading, release, allowedIn(AREA)));
+
+        Future<AccessInfo> first = callers.submit(() -> caching.getAccessInfo(req));
+        await(loading);
+        FutureTask<AccessInfo> second = new FutureTask<>(() -> caching.getAccessInfo(req));
+        Thread secondCaller = new Thread(second);
+        secondCaller.start();
+        awaitWaiting(secondCaller);
+        release.countDown();
+
+        assertThat(first.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).intersectArea()).isEqualTo(area(AREA));
+        assertThat(second.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).intersectArea())
+                .isEqualTo(area(AREA));
+        verify(delegate, times(1)).getAccessInfo(req);
+        assertThat(areasMap()).isEmpty();
+    }
+
+    // an area heavier than all of level 2 is evicted at once, each request still gets it
+    @Test
+    void testAreaAboveBudget() {
+        areasCache = Caffeine.newBuilder()
+                .maximumWeight(1)
+                .weigher((GeometryId id, Geometry<?> area) -> 10)
+                .buildAsync();
+        caching = newCachingService();
+        AccessRequest req = request("ROLE_A");
+        when(delegate.getAccessInfo(req)).thenAnswer(invocation -> allowedIn(AREA));
+
+        for (int i = 0; i < 3; i++) {
+            assertThat(caching.getAccessInfo(req).intersectArea()).isEqualTo(area(AREA));
+        }
+    }
+
+    private static AccessRequest request(String role) {
+        return AccessRequest.builder().roles(role).build();
+    }
+
+    // a decoded response holds a new copy of its areas
+    private static AccessInfo allowedIn(String wkt) {
+        return AccessInfo.ALLOW_ALL.withIntersectArea(area(wkt));
+    }
+
+    private static Geometry<?> area(String wkt) {
+        return Wkt.fromWkt(wkt);
+    }
+
+    // the callbacks of a load run on its thread, or on the caller's thread before it returns
+    private void awaitLoadCallbacks() throws InterruptedException {
+        loadExecutor.shutdown();
+        assertThat(loadExecutor.awaitTermination(TIMEOUT_SECONDS, TimeUnit.SECONDS))
+                .isTrue();
+    }
+
+    private static <T> T answerWhenReleased(CountDownLatch loading, CountDownLatch release, T answer)
+            throws InterruptedException {
+        loading.countDown();
+        await(release);
+        return answer;
+    }
+
+    private static void await(CountDownLatch latch) throws InterruptedException {
+        assertThat(latch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+    }
+
+    private static void awaitWaiting(Thread thread) throws InterruptedException, TimeoutException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(TIMEOUT_SECONDS);
+        while (!isWaiting(thread)) {
+            if (System.nanoTime() > deadline) {
+                throw new TimeoutException(thread + " did not wait, state " + thread.getState());
+            }
+            Thread.sleep(1);
+        }
+    }
+
+    private static boolean isWaiting(Thread thread) {
+        Thread.State state = thread.getState();
+        return state == Thread.State.WAITING || state == Thread.State.TIMED_WAITING;
     }
 
     @Test
@@ -108,15 +554,15 @@ class CachingAuthorizationServiceTest {
 
         grantAll(rule1, rule2, rule3, req1, req2, req3);
         caching.onRuleEventEvictAll(RuleEvent.updated(rule1));
-        assertThat(dataAccessCache).isEmpty();
+        assertThat(grantsMap()).isEmpty();
 
         grantAll(rule1, rule2, rule3, req1, req2, req3);
         caching.onRuleEventEvictAll(RuleEvent.deleted(rule2.id()));
-        assertThat(dataAccessCache).isEmpty();
+        assertThat(grantsMap()).isEmpty();
 
         grantAll(rule1, rule2, rule3, req1, req2, req3);
         caching.onRuleEventEvictAll(RuleEvent.created(rule3));
-        assertThat(dataAccessCache).isEmpty();
+        assertThat(grantsMap()).isEmpty();
     }
 
     private void grantAll(
@@ -124,7 +570,7 @@ class CachingAuthorizationServiceTest {
         grant(req1, rule1);
         grant(req2, rule1, rule2);
         grant(req3, rule1, rule2, rule3);
-        assertThat(dataAccessCache).containsKeys(req1, req2, req3);
+        assertThat(grantsMap()).containsKeys(req1, req2, req3);
     }
 
     @Test
@@ -140,15 +586,15 @@ class CachingAuthorizationServiceTest {
 
         grantAll(rule1, rule2, rule3, req1, req2, req3);
         caching.onAdminRuleEventEvictAll(AdminRuleEvent.created(rule1));
-        assertThat(adminAccessCache).isEmpty();
+        assertThat(adminAccessMap()).isEmpty();
 
         grantAll(rule1, rule2, rule3, req1, req2, req3);
         caching.onAdminRuleEventEvictAll(AdminRuleEvent.updated(rule2));
-        assertThat(adminAccessCache).isEmpty();
+        assertThat(adminAccessMap()).isEmpty();
 
         grantAll(rule1, rule2, rule3, req1, req2, req3);
         caching.onAdminRuleEventEvictAll(AdminRuleEvent.deleted(rule3.id()));
-        assertThat(adminAccessCache).isEmpty();
+        assertThat(adminAccessMap()).isEmpty();
     }
 
     private void grantAll(
@@ -161,13 +607,25 @@ class CachingAuthorizationServiceTest {
         grant(req1, rule1);
         grant(req2, rule2);
         grant(req3, rule3);
-        assertThat(adminAccessCache).hasSize(3);
+        assertThat(adminAccessMap()).hasSize(3);
+    }
+
+    private Map<AccessRequest, CachedGrant> grantsMap() {
+        return grantsCache.synchronous().asMap();
+    }
+
+    private Map<GeometryId, Geometry<?>> areasMap() {
+        return areasCache.synchronous().asMap();
+    }
+
+    private Map<AdminAccessRequest, AdminAccessInfo> adminAccessMap() {
+        return adminAccessCache.synchronous().asMap();
     }
 
     private AccessInfo grant(AccessRequest req, Rule... matching) {
         List<String> ids = Stream.of(matching).map(Rule::id).toList();
         AccessInfo grant = AccessInfo.ALLOW_ALL.withMatchingRules(ids);
-        this.dataAccessCache.put(req, grant);
+        grantsCache.synchronous().put(req, new CachedGrant(grant, null, null));
         return grant;
     }
 
@@ -176,7 +634,7 @@ class CachingAuthorizationServiceTest {
                 .admin(false)
                 .matchingAdminRule(matching.id())
                 .build();
-        this.adminAccessCache.put(req, grant);
+        adminAccessCache.synchronous().put(req, grant);
         return grant;
     }
 

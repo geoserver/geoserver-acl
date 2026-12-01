@@ -1,0 +1,62 @@
+{
+  "state": {
+    "testRunDurationMs": 15000
+  },
+  "metrics": {
+    "http_req_duration{scenario:warm,kind:access}": {
+      "values": {
+        "avg": 9.5,
+        "min": 1,
+        "med": 8,
+        "p(90)": 15,
+        "p(95)": 20,
+        "p(99)": 30,
+        "max": 40,
+        "count": 540
+      }
+    },
+    "http_req_duration{scenario:warm,kind:admin}": {
+      "values": {
+        "avg": 2,
+        "min": 1,
+        "med": 2,
+        "p(90)": 3,
+        "p(95)": 3,
+        "p(99)": 4,
+        "max": 5,
+        "count": 30
+      }
+    },
+    "http_reqs{scenario:warm}": {
+      "values": {
+        "count": 600,
+        "rate": 40
+      }
+    },
+    "http_reqs{scenario:warmup}": {
+      "values": {
+        "count": 300,
+        "rate": 20
+      }
+    },
+    "http_req_failed{scenario:warm}": {
+      "values": {
+        "rate": 0.01,
+        "passes": 6,
+        "fails": 594
+      }
+    },
+    "data_received{scenario:warm}": {
+      "values": {
+        "count": 1000000,
+        "rate": 66666.6
+      }
+    },
+    "dropped_iterations{scenario:warm}": {
+      "values": {
+        "count": 0,
+        "rate": 0
+      }
+    }
+  }
+}

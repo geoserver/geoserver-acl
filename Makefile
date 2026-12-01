@@ -27,6 +27,18 @@ help:
 	@echo "  build-image    - Build Docker image (run 'make package' first if code changed)"
 	@echo "  push-image     - Push Docker image to Docker Hub"
 	@echo ""
+	@echo "Benchmarks (see benchmarks/README.md):"
+	@echo "  benchmark-k6-client - Generate the k6 client of the API into benchmarks/k6/target/client"
+	@echo "  benchmark-rest - Run the REST benchmarks against an image: make benchmark-rest TAG=3.0.5 [SIZE=large ...]"
+	@echo "  benchmark-compare - Build the image of the checkout and compare it with 3.0.5 [RUNS=3 SIZES=\"small large\"]"
+	@echo "  benchmark-baseline - Compare 3.0.5 with itself: the run-to-run noise of the host"
+	@echo "  benchmark-sizing - Measure the knee and the scenarios of the large size for each pod size [TAG=... SIZING_PROFILES=\"4:4G 8:4G 8:16G\"]"
+	@echo "  benchmark-calibrate - Find the knee rate of each size, on the benchmark host [TAG=3.0.5 SIZES=...]"
+	@echo "  benchmark-startup - Measure cold starts of an image for each AOT mode: TAG=<tag> [AOT_MODES=\"off auto\" RUNS=5]"
+	@echo "  benchmark-jmh-build - Build the JMH benchmarks against ACL_VERSION (default: the snapshot, run 'make install' first)"
+	@echo "  benchmark-jmh - Run the JMH benchmarks against ACL_VERSION [JMH_ARGS=\"-f 3 -wi 3 -i 5 <pattern>\"]"
+	@echo "  benchmark-smoke - Run the benchmark tests and short benchmarks against the image of the checkout (CI)"
+	@echo ""
 	@echo "Other:"
 	@echo "  deploy         - Package and deploy artifacts (requires MAVEN_SETTINGS)"
 	@echo "  show-version   - Display current project version"
@@ -89,6 +101,50 @@ deploy:
 
 show-version:
 	@echo ${VERSION}
+
+benchmark-k6-client:
+	benchmarks/scripts/generate-k6-client.sh
+
+# Variables of the run (TAG, SIZE, SCENARIOS, RATE, ...) are documented in the script
+benchmark-rest: benchmark-k6-client
+	benchmarks/scripts/run-rest.sh
+
+# Variables of the comparison (RUNS, SIZES, BASELINE_TAG, ...) are documented in the script
+benchmark-compare: package build-image benchmark-k6-client
+	CANDIDATE_TAG=$(VERSION) benchmarks/scripts/compare-run.sh
+
+# The main set of 3.0.5 against itself: the comparison shows the run-to-run noise of the host
+benchmark-baseline: benchmark-k6-client
+	BASELINE_TAG=3.0.5 CANDIDATE_TAG=3.0.5 BASELINE_LABEL=3.0.5 CANDIDATE_LABEL=3.0.5-again \
+	  benchmarks/scripts/compare-run.sh
+
+benchmark-sizing: benchmark-k6-client
+	TAG=$(or $(TAG),$(VERSION)) benchmarks/scripts/run-sizing.sh
+
+benchmark-jmh-build:
+	./mvnw -f benchmarks/jmh/pom.xml -ntp package $(if $(ACL_VERSION),-Dacl.version=$(ACL_VERSION))
+
+benchmark-jmh:
+	benchmarks/scripts/run-jmh.sh
+
+# Checks that the benchmarks still run: unit tests, one short JMH benchmark and short REST scenarios against
+# the image of the checkout (run 'make install build-image' first). Fails on errors only.
+benchmark-smoke: benchmark-k6-client
+	python3 -m unittest discover -s benchmarks/scripts -p 'test_*.py'
+	python3 -m unittest benchmarks/data/de-states/test_split.py
+	benchmarks/scripts/test-k6-lib.sh
+	./mvnw -f benchmarks/jmh/pom.xml -ntp test
+	JMH_ARGS="-f 1 -wi 0 -i 1 -r 1s CacheThroughputBenchmark" JMH_REPORTS=0 SESSION_DIR=benchmarks/target/smoke \
+	  benchmarks/scripts/run-jmh.sh
+	TAG=$(VERSION) SIZE=small SCENARIOS="cold warm churn2" RATE=20 DURATION=10s WARMUP=5s JFR=0 \
+	  SESSION_DIR=benchmarks/target/smoke benchmarks/scripts/run-rest.sh
+
+benchmark-startup: benchmark-k6-client
+	benchmarks/scripts/run-startup.sh
+
+# Writes the rates.json to commit into the session directory (see the script)
+benchmark-calibrate: benchmark-k6-client
+	benchmarks/scripts/calibrate.sh
 
 .PHONY: docs
 docs:

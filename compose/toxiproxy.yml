@@ -1,0 +1,40 @@
+#
+# Puts Toxiproxy between acl and its database, to reproduce a database reached over a slower network than
+# localhost. Run with:
+#   docker compose -f compose.yml -f toxiproxy.yml up -d
+#
+# Toxics live in the memory of Toxiproxy, set them again after it restarts. Add 1 ms of latency to the
+# responses of the database:
+#   curl -XPOST localhost:8474/proxies/acldb/toxics -d \
+#     '{"name":"latency","type":"latency","stream":"downstream","attributes":{"latency":1,"jitter":0}}'
+# Limit the bandwidth to 62500 KB/s (500 Mbit/s):
+#   curl -XPOST localhost:8474/proxies/acldb/toxics -d \
+#     '{"name":"bandwidth","type":"bandwidth","stream":"downstream","attributes":{"rate":62500}}'
+# Remove them:
+#   curl -XDELETE localhost:8474/proxies/acldb/toxics/latency
+#   curl -XDELETE localhost:8474/proxies/acldb/toxics/bandwidth
+
+services:
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.9.0
+    command: ["-host=0.0.0.0", "-config=/toxiproxy.json"]
+    volumes:
+      - ./toxiproxy.json:/toxiproxy.json:ro
+    ports:
+      - "8474:8474"
+    depends_on:
+      acldb:
+        condition: service_healthy
+    healthcheck:
+      # the image has no shell
+      test: ["CMD", "/toxiproxy-cli", "list"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  acl:
+    environment:
+      - PG_HOST=toxiproxy
+    depends_on:
+      toxiproxy:
+        condition: service_healthy

@@ -4,8 +4,8 @@
  */
 package org.geoserver.acl.authorization.cache;
 
-import java.util.Map;
-import java.util.concurrent.ConcurrentMap;
+import com.github.benmanes.caffeine.cache.AsyncCache;
+import java.util.concurrent.Executor;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import org.geoserver.acl.authorization.AccessInfo;
@@ -27,43 +27,54 @@ import org.springframework.context.event.EventListener;
  * <p>All {@link RuleEvent rule events} result in a full eviction of the {@link AccessInfo} cache,
  * and all {@link AdminRuleEvent adminrule events} in the eviction of the {@link AdminAccessInfo}
  * cache.
+ *
+ * <p>Decisions load on the load executor, outside the locks of the caches. A request waits only for
+ * the load of its own key, and callers of the same key share one load. An eviction also removes the
+ * loads still running: their callers get the decision, and the cache does not keep it.
+ *
+ * <p>The data access decisions hold one copy of each distinct area, shared by the decisions with
+ * equal areas.
+ *
+ * @see DecisionCache
+ * @see SharedAreaDecisions
  */
 @Slf4j(topic = "org.geoserver.acl.authorization.cache")
 public class CachingAuthorizationService extends ForwardingAuthorizationService {
 
-    private final ConcurrentMap<AccessRequest, AccessInfo> ruleAccessCache;
-    private final ConcurrentMap<AdminAccessRequest, AdminAccessInfo> adminRuleAccessCache;
-    private final ConcurrentMap<AccessSummaryRequest, AccessSummary> viewablesCache;
+    private final SharedAreaDecisions ruleAccessCache;
+    private final DecisionCache<AdminAccessRequest, AdminAccessInfo> adminRuleAccessCache;
+    private final DecisionCache<AccessSummaryRequest, AccessSummary> viewablesCache;
 
     public CachingAuthorizationService(
             @NonNull AuthorizationService delegate,
-            @NonNull ConcurrentMap<AccessRequest, AccessInfo> dataAccessCache,
-            @NonNull ConcurrentMap<AdminAccessRequest, AdminAccessInfo> adminAccessCache,
-            @NonNull ConcurrentMap<AccessSummaryRequest, AccessSummary> viewablesCache) {
+            @NonNull DataAccessCaches dataAccessCaches,
+            @NonNull AsyncCache<AdminAccessRequest, AdminAccessInfo> adminAccessCache,
+            @NonNull AsyncCache<AccessSummaryRequest, AccessSummary> viewablesCache,
+            @NonNull Executor loadExecutor) {
         super(delegate);
 
-        this.ruleAccessCache = dataAccessCache;
-        this.adminRuleAccessCache = adminAccessCache;
-        this.viewablesCache = viewablesCache;
+        this.ruleAccessCache = new SharedAreaDecisions(dataAccessCaches, loadExecutor);
+        this.adminRuleAccessCache = new DecisionCache<>(adminAccessCache, loadExecutor);
+        this.viewablesCache = new DecisionCache<>(viewablesCache, loadExecutor);
     }
 
     @EventListener(RuleEvent.class)
     public void onRuleEventEvictAll(RuleEvent event) {
-        int evictCount = evictAll(ruleAccessCache);
+        long evictCount = ruleAccessCache.clear();
         evictViewables();
         log.debug("evicted all {} authorizations upon event {}", evictCount, event);
     }
 
     @EventListener(AdminRuleEvent.class)
     public void onAdminRuleEventEvictAll(AdminRuleEvent event) {
-        int evictCount = evictAll(adminRuleAccessCache);
+        long evictCount = adminRuleAccessCache.clear();
         evictViewables();
         log.debug("evicted all {} admin authorizations upon event {}", evictCount, event);
     }
 
     @Override
     public AccessInfo getAccessInfo(@NonNull AccessRequest request) {
-        return ruleAccessCache.computeIfAbsent(request, this::load);
+        return ruleAccessCache.get(request, this::load);
     }
 
     private AccessInfo load(AccessRequest request) {
@@ -72,7 +83,7 @@ public class CachingAuthorizationService extends ForwardingAuthorizationService 
 
     @Override
     public AdminAccessInfo getAdminAuthorization(@NonNull AdminAccessRequest request) {
-        return adminRuleAccessCache.computeIfAbsent(request, this::load);
+        return adminRuleAccessCache.get(request, this::load);
     }
 
     private AdminAccessInfo load(AdminAccessRequest request) {
@@ -81,7 +92,7 @@ public class CachingAuthorizationService extends ForwardingAuthorizationService 
 
     @Override
     public AccessSummary getUserAccessSummary(@NonNull AccessSummaryRequest request) {
-        return viewablesCache.computeIfAbsent(request, this::load);
+        return viewablesCache.get(request, this::load);
     }
 
     private AccessSummary load(AccessSummaryRequest request) {
@@ -89,25 +100,19 @@ public class CachingAuthorizationService extends ForwardingAuthorizationService 
     }
 
     private <A> A logLoaded(Object request, A accessInfo) {
-        log.debug("loaded and cached {} -> {}", request, accessInfo);
+        log.debug("loaded {} -> {}", request, accessInfo);
         return accessInfo;
     }
 
     public void evictAll() {
-        int dataAuth = evictAll(ruleAccessCache);
-        int adminAuth = evictAll(adminRuleAccessCache);
-        int summaries = evictAll(viewablesCache);
-        int total = dataAuth + adminAuth + summaries;
+        long dataAuth = ruleAccessCache.clear();
+        long adminAuth = adminRuleAccessCache.clear();
+        long summaries = viewablesCache.clear();
+        long total = dataAuth + adminAuth + summaries;
         log.info("evicted {} cached ACL authorizations", total);
     }
 
-    private int evictAll(Map<?, ?> cache) {
-        int size = cache.size();
-        cache.clear();
-        return size;
-    }
-
     void evictViewables() {
-        evictAll(viewablesCache);
+        viewablesCache.clear();
     }
 }

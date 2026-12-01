@@ -1,0 +1,40 @@
+#
+# Settings of the benchmark runs, on top of compose/compose.yml, compose/acl2.yml and compose/toxiproxy.yml.
+# The run scripts set the variables. Relative paths resolve against compose/, the directory of the first
+# compose file.
+
+services:
+  acldb:
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements"]
+
+  acl:
+    environment:
+      - AOT_MODE=${ACL_AOT_MODE:-auto}
+      - JAVA_OPTS=${ACL_JAVA_OPTS:-}
+      - PG_POOL_MAX=${PG_POOL_MAX:-50}
+    volumes:
+      - ${RESULTS_DIR:?RESULTS_DIR is required}/jfr:/jfr
+    deploy:
+      resources:
+        limits:
+          cpus: '${ACL_CPUS:-4.0}'
+          memory: ${ACL_MEMORY:-2G}
+
+  acl2:
+    environment:
+      - PG_HOST=toxiproxy
+      - JAVA_OPTS=${ACL2_JAVA_OPTS:-}
+      - PG_POOL_MAX=${PG_POOL_MAX:-50}
+    deploy:
+      resources:
+        limits:
+          cpus: '${ACL_CPUS:-4.0}'
+          memory: ${ACL_MEMORY:-2G}
+
+  k6:
+    image: grafana/k6:2.3.0
+    profiles: [bench]
+    volumes:
+      - ../benchmarks/k6:/scripts:ro
+      - ../benchmarks/data:/data:ro
+      - ${RESULTS_DIR:?RESULTS_DIR is required}:/results

@@ -17,6 +17,7 @@ import static org.geoserver.acl.domain.rules.GrantType.LIMIT;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.geoserver.acl.authorization.AccessRequest;
 import org.geoserver.acl.authorization.AdminAccessInfo;
 import org.geoserver.acl.authorization.AdminAccessRequest;
 import org.geoserver.acl.authorization.AuthorizationService;
@@ -58,6 +59,18 @@ public class AuthorizationServiceImplTest extends AuthorizationServiceTest {
     @Override
     protected AuthorizationService getAuthorizationService() {
         return new AuthorizationServiceImpl(super.adminruleAdminService, super.ruleAdminService);
+    }
+
+    // the hash order of these names is never their sorted order, whatever the seed of the JVM
+    @Test
+    void testRolesInSortedOrder() {
+        AccessRequest request = AccessRequest.builder()
+                .roles("viewer", "admin", "operator", "guest", "editor", "auditor", "manager", "analyst")
+                .build();
+        AuthorizationServiceImpl service = (AuthorizationServiceImpl) super.authorizationService;
+        Map<String, List<Rule>> rulesByRole = service.getMatchingRulesByRole(request);
+        assertThat(rulesByRole.keySet())
+                .containsExactly("admin", "analyst", "auditor", "editor", "guest", "manager", "operator", "viewer");
     }
 
     @Test

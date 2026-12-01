@@ -1,0 +1,33 @@
+#
+# Adds a second ACL instance, acl2, with the settings of acl. The two instances share the database and
+# send rule changes to each other through RabbitMQ. Run with:
+#   docker compose -f compose.yml -f acl2.yml up -d
+#
+# acl2 starts after acl is healthy: the database migrations run once, in acl.
+
+services:
+  acl2:
+    image: geoservercloud/geoserver-acl:${TAG}
+    environment:
+      - AOT_MODE=auto
+      - JAVA_OPTS=-Xlog:aot
+      - PG_HOST=acldb
+      - PG_PORT=5432
+      - PG_DB=acl
+      - PG_SCHEMA=acl
+      - PG_USER=acl
+      - PG_PASSWORD=acls3cr3t
+      - GEOSERVER_BUS_ENABLED=true
+      - RABBITMQ_HOST=rabbitmq
+    depends_on:
+      acl:
+        condition: service_healthy
+        required: true
+    ports:
+      - 8280:8080
+      - 8281:8081
+    deploy:
+      resources:
+        limits:
+          cpus: '4.0'
+          memory: 2G

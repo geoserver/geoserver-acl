@@ -1,0 +1,14 @@
+{
+  "large": {
+    "knee": 38.6,
+    "calibratedOn": "3.0.5",
+    "imageDigest": "sha256:c50eb9f2f8b0ba6c3f520af51223f51573dd6fe5fa4b7f1ee1152262a4c19a0f",
+    "date": "2026-11-29"
+  },
+  "small": {
+    "knee": 454.9,
+    "calibratedOn": "3.0.5",
+    "imageDigest": "sha256:c50eb9f2f8b0ba6c3f520af51223f51573dd6fe5fa4b7f1ee1152262a4c19a0f",
+    "date": "2026-11-29"
+  }
+}
