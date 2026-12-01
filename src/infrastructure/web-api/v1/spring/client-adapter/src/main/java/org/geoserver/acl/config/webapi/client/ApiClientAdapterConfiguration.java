@@ -9,10 +9,12 @@ import java.util.concurrent.TimeUnit;
 import lombok.extern.slf4j.Slf4j;
 import org.geoserver.acl.domain.rules.RuleAdminService;
 import org.geoserver.acl.webapi.client.AclClientAdapter;
+import org.geoserver.acl.webapi.client.AclClientSettings;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.BeanInitializationException;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.util.StringUtils;
 
 /**
@@ -33,7 +35,7 @@ import org.springframework.util.StringUtils;
 public class ApiClientAdapterConfiguration {
 
     @Bean
-    AclClientAdapter aclClient(ApiClientProperties config) throws InterruptedException {
+    AclClientAdapter aclClient(ApiClientProperties config, Environment environment) throws InterruptedException {
 
         String basePath = config.getBasePath();
         if (!StringUtils.hasText(basePath)) {
@@ -43,7 +45,7 @@ public class ApiClientAdapterConfiguration {
 
         String username = config.getUsername();
         String password = config.getPassword();
-        AclClientAdapter client = new AclClientAdapter();
+        AclClientAdapter client = new AclClientAdapter(AclClientSettings.from(environment));
         client.setBasePath(basePath);
         client.setUsername(username);
         client.setPassword(password);
