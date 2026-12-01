@@ -24,7 +24,6 @@ server:
     enabled: true
     mime-types:
       - application/json
-      - application/x-jackson-smile
   tomcat:
     use-relative-redirects: true
     # Maximum number of connections that the server accepts and processes at any given time.

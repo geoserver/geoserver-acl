@@ -82,6 +82,17 @@ class AccesControlListApplicationTest extends AbstractAccesControlListApplicatio
         assertThat(new String(gunzip(body), StandardCharsets.UTF_8)).contains("MULTIPOLYGON");
     }
 
+    @Test
+    void testSmileNotGzipped() throws Exception {
+        String ruleId = createRuleWithArea();
+
+        HttpResponse<byte[]> response = fetchRule(ruleId, "application/x-jackson-smile");
+
+        byte[] body = response.body();
+        assertThat(response.headers().firstValue(HttpHeaders.CONTENT_ENCODING)).isEmpty();
+        assertThat(new String(body, 0, 3, StandardCharsets.US_ASCII)).isEqualTo(":)\n");
+    }
+
     /** Creates a rule limited to a polygon of 300 vertices, large enough for its responses to be compressed. */
     private String createRuleWithArea() {
         loginAsAdmin();
