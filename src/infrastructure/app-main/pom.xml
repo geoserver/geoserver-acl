@@ -145,6 +145,12 @@
       <scope>test</scope>
     </dependency>
     <dependency>
+      <!-- Jackson 2, the Smile parser of older clients -->
+      <groupId>com.fasterxml.jackson.dataformat</groupId>
+      <artifactId>jackson-dataformat-smile</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
       <groupId>org.testcontainers</groupId>
       <artifactId>testcontainers-junit-jupiter</artifactId>
       <scope>test</scope>

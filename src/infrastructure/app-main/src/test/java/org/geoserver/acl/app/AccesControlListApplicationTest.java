@@ -6,6 +6,8 @@ package org.geoserver.acl.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.dataformat.smile.SmileFactory;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.URI;
@@ -14,7 +16,11 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.Map;
 import java.util.zip.GZIPInputStream;
+import org.geolatte.geom.ByteBuffer;
+import org.geolatte.geom.Geometry;
+import org.geolatte.geom.codec.Wkb;
 import org.geoserver.acl.autoconfigure.security.SecurityConfigProperties;
 import org.geoserver.acl.autoconfigure.security.SecurityConfigProperties.PreauthHeaders;
 import org.geoserver.acl.webapi.v1.model.Rule;
@@ -91,6 +97,29 @@ class AccesControlListApplicationTest extends AbstractAccesControlListApplicatio
         byte[] body = response.body();
         assertThat(response.headers().firstValue(HttpHeaders.CONTENT_ENCODING)).isEmpty();
         assertThat(new String(body, 0, 3, StandardCharsets.US_ASCII)).isEqualTo(":)\n");
+    }
+
+    @Test
+    void testSmileBinaryRaw() throws Exception {
+        String ruleId = createRuleWithArea();
+
+        byte[] body = fetchRule(ruleId, "application/x-jackson-smile").body();
+
+        // the fourth byte of the Smile header holds the flags; 0x04 marks raw binary values
+        assertThat(body[3] & 0x04).isEqualTo(0x04);
+    }
+
+    @Test
+    void testJackson2ReadsSmile() throws Exception {
+        String ruleId = createRuleWithArea();
+        byte[] body = fetchRule(ruleId, "application/x-jackson-smile").body();
+
+        Map<?, ?> rule = new ObjectMapper(new SmileFactory()).readValue(body, Map.class);
+
+        Map<?, ?> limits = (Map<?, ?>) rule.get("limits");
+        Map<?, ?> area = (Map<?, ?>) limits.get("allowedArea");
+        Geometry<?> geometry = Wkb.fromWkb(ByteBuffer.from((byte[]) area.get("wkb")));
+        assertThat(geometry.getNumPositions()).isEqualTo(301);
     }
 
     /** Creates a rule limited to a polygon of 300 vertices, large enough for its responses to be compressed. */
