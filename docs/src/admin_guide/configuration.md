@@ -104,8 +104,6 @@ For Docker deployments, map these environment variables to the container.
 ```yaml
 server:
   port: 8080
-  tomcat:
-    max-threads: 200
 
 spring:
   datasource:
