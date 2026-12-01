@@ -6,6 +6,7 @@ package org.geoserver.acl.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.zaxxer.hikari.HikariDataSource;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -13,8 +14,10 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import javax.sql.DataSource;
 import org.geoserver.acl.webapi.v1.model.Rule;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.http.HttpStatus;
@@ -38,6 +41,9 @@ class AccesControlListApplicationIT extends AbstractAccesControlListApplicationT
     @Container
     static PostgreSQLContainer postgis = new PostgreSQLContainer(POSTGIS_IMAGE_NAME);
 
+    @Autowired
+    private DataSource dataSource;
+
     /** Set up the properties defined in values.yml and used as place-holders in application.yml */
     @DynamicPropertySource
     static void registerPostgresProperties(DynamicPropertyRegistry registry) {
@@ -47,6 +53,12 @@ class AccesControlListApplicationIT extends AbstractAccesControlListApplicationT
         registry.add("pg.schema", () -> "acltest");
         registry.add("pg.username", postgis::getUsername);
         registry.add("pg.password", postgis::getPassword);
+    }
+
+    @Test
+    void testDatabasePoolSize() {
+        HikariDataSource pool = (HikariDataSource) dataSource;
+        assertThat(pool.getMaximumPoolSize()).isEqualTo(20);
     }
 
     /**

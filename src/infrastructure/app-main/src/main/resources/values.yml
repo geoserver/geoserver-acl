@@ -8,7 +8,8 @@ pg.schema: acl
 pg.username: acl
 pg.password: acls3cr3t
 pg.pool.min: 2
-pg.pool.max: 50
+# Database connections per service instance. PostgreSQL allows 100 connections by default, shared by the instances.
+pg.pool.max: 20
 pg.pool.connectionTimeout: 3000
 pg.pool.idleTimeout: 60000
 
