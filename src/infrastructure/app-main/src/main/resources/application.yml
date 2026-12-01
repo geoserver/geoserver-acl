@@ -151,7 +151,7 @@ jndi:
       url: jdbc:postgresql://${pg.host}:${pg.port}/${pg.db}
       username: ${pg.username}
       password: ${pg.password}
-      maximum-pool-size: ${pg.pool.max:50}
+      maximum-pool-size: ${pg.pool.max:20}
       minimum-idle: ${pg.pool.min:2}
       connection-timeout: ${pg.pool.connectionTimeout:3000}
       idle-timeout: ${pg.pool.idleTimeout:60000}
