@@ -6,14 +6,34 @@ package org.geoserver.acl.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.dataformat.smile.SmileFactory;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import java.util.Map;
+import java.util.zip.GZIPInputStream;
+import org.geolatte.geom.ByteBuffer;
+import org.geolatte.geom.Geometry;
+import org.geolatte.geom.codec.Wkb;
 import org.geoserver.acl.autoconfigure.security.SecurityConfigProperties;
 import org.geoserver.acl.autoconfigure.security.SecurityConfigProperties.PreauthHeaders;
+import org.geoserver.acl.webapi.v1.model.Rule;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
 
@@ -23,6 +43,9 @@ class AccesControlListApplicationTest extends AbstractAccesControlListApplicatio
 
     @Autowired
     private SecurityConfigProperties securityConfig;
+
+    @LocalServerPort
+    private int port;
 
     @Test
     void rootRedirectsToSwaggerUI() {
@@ -50,5 +73,114 @@ class AccesControlListApplicationTest extends AbstractAccesControlListApplicatio
         assertThat(config.getUserHeader()).isEqualTo("sec-username");
         assertThat(config.getRolesHeader()).isEqualTo("sec-roles");
         assertThat(config.getAdminRoles()).containsExactly("ROLE_ADMINISTRATOR");
+    }
+
+    @Test
+    void testJsonGzipped() throws Exception {
+        String ruleId = createRuleWithArea();
+
+        HttpResponse<byte[]> response = fetchRule(ruleId, MediaType.APPLICATION_JSON_VALUE);
+
+        byte[] body = response.body();
+        assertThat(response.headers().firstValue(HttpHeaders.CONTENT_ENCODING)).hasValue("gzip");
+        assertThat(response.headers().firstValueAsLong(HttpHeaders.CONTENT_LENGTH))
+                .hasValue(body.length);
+        assertThat(new String(gunzip(body), StandardCharsets.UTF_8)).contains("MULTIPOLYGON");
+    }
+
+    @Test
+    void testSmileNotGzipped() throws Exception {
+        String ruleId = createRuleWithArea();
+
+        HttpResponse<byte[]> response = fetchRule(ruleId, "application/x-jackson-smile");
+
+        byte[] body = response.body();
+        assertThat(response.headers().firstValue(HttpHeaders.CONTENT_ENCODING)).isEmpty();
+        assertThat(new String(body, 0, 3, StandardCharsets.US_ASCII)).isEqualTo(":)\n");
+    }
+
+    @Test
+    void testSmileBinaryRaw() throws Exception {
+        String ruleId = createRuleWithArea();
+
+        byte[] body = fetchRule(ruleId, "application/x-jackson-smile").body();
+
+        // the fourth byte of the Smile header holds the flags; 0x04 marks raw binary values
+        assertThat(body[3] & 0x04).isEqualTo(0x04);
+    }
+
+    @Test
+    void testJackson2ReadsSmile() throws Exception {
+        String ruleId = createRuleWithArea();
+        byte[] body = fetchRule(ruleId, "application/x-jackson-smile").body();
+
+        Map<?, ?> rule = new ObjectMapper(new SmileFactory()).readValue(body, Map.class);
+
+        Map<?, ?> limits = (Map<?, ?>) rule.get("limits");
+        Map<?, ?> area = (Map<?, ?>) limits.get("allowedArea");
+        Geometry<?> geometry = Wkb.fromWkb(ByteBuffer.from((byte[]) area.get("wkb")));
+        assertThat(geometry.getNumPositions()).isEqualTo(301);
+    }
+
+    @Test
+    void testSmileFieldsMatchJson() throws Exception {
+        String ruleId = createRuleWithArea();
+        byte[] json = gunzip(fetchRule(ruleId, MediaType.APPLICATION_JSON_VALUE).body());
+        byte[] smile = fetchRule(ruleId, "application/x-jackson-smile").body();
+
+        Map<?, ?> fromJson = new ObjectMapper().readValue(json, Map.class);
+        Map<?, ?> fromSmile = new ObjectMapper(new SmileFactory()).readValue(smile, Map.class);
+
+        assertThat(fromSmile.keySet()).isEqualTo(fromJson.keySet());
+    }
+
+    /** Creates a rule limited to a polygon of 300 vertices, large enough for its responses to be compressed. */
+    private String createRuleWithArea() {
+        loginAsAdmin();
+        String rule = "{\"priority\": 0, \"access\": \"LIMIT\"}";
+        ResponseEntity<Rule> created = post("/api/rules", rule, Rule.class);
+        String ruleId = created.getBody().getId();
+
+        String area = "SRID=4326;MULTIPOLYGON (((" + circle(300) + ")))";
+        String limits = "{\"allowedArea\": {\"wkt\": \"" + area + "\"}}";
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        HttpEntity<String> request = new HttpEntity<>(limits, headers);
+        ResponseEntity<Void> updated =
+                client.exchange("/api/rules/id/{id}/limits", HttpMethod.PUT, request, Void.class, ruleId);
+        assertThat(updated.getStatusCode().is2xxSuccessful()).isTrue();
+        return ruleId;
+    }
+
+    /** Fetches a rule without decompressing the response, as {@code HttpClient} of the JDK does. */
+    private HttpResponse<byte[]> fetchRule(String ruleId, String accept) throws IOException, InterruptedException {
+        String credentials = adminUsername + ":" + adminUserPassword;
+        String encoded = Base64.getEncoder().encodeToString(credentials.getBytes(StandardCharsets.UTF_8));
+        URI uri = URI.create("http://localhost:" + port + "/acl/api/rules/id/" + ruleId);
+        HttpRequest request = HttpRequest.newBuilder(uri)
+                .header(HttpHeaders.AUTHORIZATION, "Basic " + encoded)
+                .header(HttpHeaders.ACCEPT, accept)
+                .header(HttpHeaders.ACCEPT_ENCODING, "gzip")
+                .GET()
+                .build();
+        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofByteArray());
+    }
+
+    private static String circle(int vertices) {
+        StringBuilder ring = new StringBuilder();
+        for (int i = 0; i <= vertices; i++) {
+            double angle = 2 * Math.PI * (i % vertices) / vertices;
+            if (i > 0) {
+                ring.append(", ");
+            }
+            ring.append(10 + Math.cos(angle)).append(' ').append(50 + Math.sin(angle));
+        }
+        return ring.toString();
+    }
+
+    private static byte[] gunzip(byte[] gzipped) throws IOException {
+        try (GZIPInputStream in = new GZIPInputStream(new ByteArrayInputStream(gzipped))) {
+            return in.readAllBytes();
+        }
     }
 }

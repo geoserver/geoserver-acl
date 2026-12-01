@@ -1,5 +1,6 @@
 org.geoserver.acl.autoconfigure.webapi.server.GeoServerAclWebApiServerAutoConfiguration
 org.geoserver.acl.autoconfigure.webapi.springdoc.SpringDocAutoConfiguration
+org.geoserver.acl.autoconfigure.webapi.compression.ResponseCompressionAutoConfiguration
 org.geoserver.acl.autoconfigure.application.cache.CachingAuthorizationServiceServerAutoConfiguration
 org.geoserver.acl.autoconfigure.persistence.JPAIntegrationAutoConfiguration
 org.geoserver.acl.autoconfigure.security.AclServiceSecurityAutoConfiguration
