@@ -70,6 +70,24 @@ The plugin running inside GeoServer must be configured to talk to the ACL Servic
 | **Read Timeout** | Max time (ms) to wait for a response. |
 | **Cache Enabled** | Enables client-side caching of rules within GeoServer to reduce network calls. |
 
+### HTTP Client
+
+The plugin reads these properties from the GeoServer environment: system properties, or environment variables such
+as `GEOSERVER_ACL_CLIENT_MAX_CONNECTIONS`. Durations are ISO-8601, such as `PT30S`.
+
+| Property | Default | Description |
+| :--- | :--- | :--- |
+| `geoserver.acl.client.format` | `smile` | Format of the responses: `smile` or `json`. Smile responses hold areas as WKB, parsed faster than the WKT of JSON responses. |
+| `geoserver.acl.client.max-connections` | `50` | Connections to the ACL service. Calls beyond this number wait for a free connection. |
+| `geoserver.acl.client.connect-timeout` | `PT5S` | Time to open a connection. |
+| `geoserver.acl.client.pool-timeout` | `PT30S` | Time a call waits for a free connection. |
+| `geoserver.acl.client.response-timeout` | `PT30S` | Time to wait for a response. |
+| `geoserver.acl.client.idle-timeout` | `PT30S` | Time after which an unused connection closes. |
+| `geoserver.acl.client.time-to-live` | `PT1M` | Time after which a connection closes once its call ends. New ACL instances receive calls as the connections are replaced. |
+
+Requests that only read, authorization requests included, are retried once after a network failure, such as a
+connection closed by the service, or after a 429 or 503 answer. Rule changes are never retried.
+
 ## Environment Variables
 
 For Docker deployments, map these environment variables to the container.
