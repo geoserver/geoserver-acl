@@ -9,6 +9,8 @@ import java.security.KeyStoreException;
 import java.security.NoSuchAlgorithmException;
 import java.security.cert.X509Certificate;
 import javax.net.ssl.SSLContext;
+import org.apache.hc.client5.http.config.ConnectionConfig;
+import org.apache.hc.client5.http.config.RequestConfig;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManager;
@@ -17,6 +19,8 @@ import org.apache.hc.client5.http.ssl.DefaultClientTlsStrategy;
 import org.apache.hc.client5.http.ssl.NoopHostnameVerifier;
 import org.apache.hc.core5.ssl.SSLContexts;
 import org.apache.hc.core5.ssl.TrustStrategy;
+import org.apache.hc.core5.util.TimeValue;
+import org.apache.hc.core5.util.Timeout;
 import org.geoserver.acl.authorization.AuthorizationService;
 import org.geoserver.acl.domain.adminrules.AdminRuleAdminService;
 import org.geoserver.acl.domain.adminrules.AdminRuleAdminServiceImpl;
@@ -179,14 +183,11 @@ public class AclClientAdapter {
                 .orElse(null);
     }
 
-    static RestClient createRestClient() {
+    private RestClient createRestClient() {
         JsonMapper defaultObjectMapper = ApiClient.createDefaultMapper(null);
-
-        // Build RestClient with custom ObjectMapper and HTTPS support
-        HttpComponentsClientHttpRequestFactory requestFactory = getClientHttpRequestFactoryForHttps();
         return ApiClient.buildRestClientBuilder(defaultObjectMapper)
                 .configureMessageConverters(converters -> converters.withSmileConverter(smileConverter()))
-                .requestFactory(requestFactory)
+                .requestFactory(requestFactory())
                 .build();
     }
 
@@ -198,7 +199,45 @@ public class AclClientAdapter {
         return new JacksonSmileHttpMessageConverter(mapper);
     }
 
-    static HttpComponentsClientHttpRequestFactory getClientHttpRequestFactoryForHttps() {
+    private HttpComponentsClientHttpRequestFactory requestFactory() {
+        HttpComponentsClientHttpRequestFactory requestFactory = new HttpComponentsClientHttpRequestFactory();
+        requestFactory.setHttpClient(httpClient());
+        return requestFactory;
+    }
+
+    /**
+     * The client owns its connection manager, as HttpClient starts the thread closing the idle and expired
+     * connections only for a connection manager it does not share.
+     */
+    private CloseableHttpClient httpClient() {
+        RequestConfig requestConfig = RequestConfig.custom()
+                .setConnectionRequestTimeout(Timeout.of(settings.poolTimeout()))
+                .setResponseTimeout(Timeout.of(settings.responseTimeout()))
+                .build();
+        return HttpClients.custom()
+                .setConnectionManager(connectionManager())
+                .setDefaultRequestConfig(requestConfig)
+                .evictIdleConnections(TimeValue.of(settings.idleTimeout()))
+                .evictExpiredConnections()
+                .setRetryStrategy(new ReadOnlyRetryStrategy())
+                .build();
+    }
+
+    private PoolingHttpClientConnectionManager connectionManager() {
+        ConnectionConfig connectionConfig = ConnectionConfig.custom()
+                .setConnectTimeout(Timeout.of(settings.connectTimeout()))
+                .setSocketTimeout(Timeout.of(settings.responseTimeout()))
+                .setTimeToLive(TimeValue.of(settings.timeToLive()))
+                .build();
+        return PoolingHttpClientConnectionManagerBuilder.create()
+                .setTlsSocketStrategy(trustAllTlsStrategy())
+                .setMaxConnTotal(settings.maxConnections())
+                .setMaxConnPerRoute(settings.maxConnections())
+                .setDefaultConnectionConfig(connectionConfig)
+                .build();
+    }
+
+    private static DefaultClientTlsStrategy trustAllTlsStrategy() {
         TrustStrategy acceptingTrustStrategy = (X509Certificate[] chain, String authType) -> true;
         SSLContext sslContext;
         try {
@@ -208,23 +247,6 @@ public class AclClientAdapter {
         } catch (KeyManagementException | NoSuchAlgorithmException | KeyStoreException e) {
             throw new IllegalStateException(e);
         }
-
-        DefaultClientTlsStrategy tlsStrategy = new DefaultClientTlsStrategy(sslContext, NoopHostnameVerifier.INSTANCE);
-
-        PoolingHttpClientConnectionManager cm = PoolingHttpClientConnectionManagerBuilder.create()
-                .setTlsSocketStrategy(tlsStrategy)
-                .setDefaultSocketConfig(org.apache.hc.core5.http.io.SocketConfig.custom()
-                        .setSoTimeout(org.apache.hc.core5.util.Timeout.ofSeconds(30))
-                        .build())
-                .build();
-
-        CloseableHttpClient httpClient = HttpClients.custom()
-                .setConnectionManager(cm)
-                .setConnectionManagerShared(true)
-                .build();
-
-        HttpComponentsClientHttpRequestFactory requestFactory = new HttpComponentsClientHttpRequestFactory();
-        requestFactory.setHttpClient(httpClient);
-        return requestFactory;
+        return new DefaultClientTlsStrategy(sslContext, NoopHostnameVerifier.INSTANCE);
     }
 }

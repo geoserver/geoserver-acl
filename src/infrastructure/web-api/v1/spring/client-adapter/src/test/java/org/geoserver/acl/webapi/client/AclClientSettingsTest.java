@@ -7,6 +7,7 @@ package org.geoserver.acl.webapi.client;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Duration;
 import org.geoserver.acl.webapi.client.AclClientSettings.ResponseFormat;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.env.MockEnvironment;
@@ -19,6 +20,61 @@ class AclClientSettingsTest {
 
         assertThat(settings).isEqualTo(AclClientSettings.defaults());
         assertThat(settings.format()).isEqualTo(ResponseFormat.SMILE);
+        assertThat(settings.maxConnections()).isEqualTo(50);
+        assertThat(settings.connectTimeout()).isEqualTo(Duration.ofSeconds(5));
+        assertThat(settings.poolTimeout()).isEqualTo(Duration.ofSeconds(30));
+        assertThat(settings.responseTimeout()).isEqualTo(Duration.ofSeconds(30));
+        assertThat(settings.idleTimeout()).isEqualTo(Duration.ofSeconds(30));
+        assertThat(settings.timeToLive()).isEqualTo(Duration.ofMinutes(1));
+    }
+
+    @Test
+    void testOverrides() {
+        MockEnvironment environment = new MockEnvironment()
+                .withProperty("geoserver.acl.client.max-connections", "100")
+                .withProperty("geoserver.acl.client.connect-timeout", "PT2S")
+                .withProperty("geoserver.acl.client.pool-timeout", "PT10S")
+                .withProperty("geoserver.acl.client.response-timeout", "PT1M")
+                .withProperty("geoserver.acl.client.idle-timeout", "PT15S")
+                .withProperty("geoserver.acl.client.time-to-live", "PT5M");
+
+        AclClientSettings settings = AclClientSettings.from(environment);
+
+        assertThat(settings.maxConnections()).isEqualTo(100);
+        assertThat(settings.connectTimeout()).isEqualTo(Duration.ofSeconds(2));
+        assertThat(settings.poolTimeout()).isEqualTo(Duration.ofSeconds(10));
+        assertThat(settings.responseTimeout()).isEqualTo(Duration.ofMinutes(1));
+        assertThat(settings.idleTimeout()).isEqualTo(Duration.ofSeconds(15));
+        assertThat(settings.timeToLive()).isEqualTo(Duration.ofMinutes(5));
+    }
+
+    @Test
+    void testInvalidDuration() {
+        MockEnvironment environment = new MockEnvironment().withProperty("geoserver.acl.client.pool-timeout", "30");
+
+        assertThatThrownBy(() -> AclClientSettings.from(environment))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("geoserver.acl.client.pool-timeout");
+    }
+
+    // a zero timeout means no timeout to HttpClient
+    @Test
+    void testZeroDuration() {
+        MockEnvironment environment =
+                new MockEnvironment().withProperty("geoserver.acl.client.response-timeout", "PT0S");
+
+        assertThatThrownBy(() -> AclClientSettings.from(environment))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("geoserver.acl.client.response-timeout");
+    }
+
+    @Test
+    void testZeroConnections() {
+        MockEnvironment environment = new MockEnvironment().withProperty("geoserver.acl.client.max-connections", "0");
+
+        assertThatThrownBy(() -> AclClientSettings.from(environment))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("geoserver.acl.client.max-connections");
     }
 
     @Test
