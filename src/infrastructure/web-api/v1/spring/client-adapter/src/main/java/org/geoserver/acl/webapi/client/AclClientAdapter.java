@@ -30,8 +30,11 @@ import org.geoserver.acl.webapi.v1.client.DataRulesApi;
 import org.geoserver.acl.webapi.v1.client.WorkspaceAdminRulesApi;
 import org.geoserver.acl.webapi.v1.client.auth.HttpBasicAuth;
 import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
+import org.springframework.http.converter.smile.JacksonSmileHttpMessageConverter;
 import org.springframework.web.client.RestClient;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.dataformat.smile.SmileMapper;
 
 /**
  * Client for the GeoServer ACL (Access Control List) REST API.
@@ -60,6 +63,8 @@ import tools.jackson.databind.json.JsonMapper;
  */
 public class AclClientAdapter {
 
+    private final AclClientSettings settings;
+
     private final ApiClient apiClient;
 
     /**
@@ -70,8 +75,18 @@ public class AclClientAdapter {
      * </p>
      */
     public AclClientAdapter() {
+        this(AclClientSettings.defaults());
+    }
+
+    /** Creates a new ACL client with the given transport settings. */
+    public AclClientAdapter(AclClientSettings settings) {
+        this.settings = settings;
         RestClient restClient = createRestClient();
-        this.apiClient = new ApiClient(restClient);
+        this.apiClient = new ResponseFormatApiClient(restClient, settings.format());
+    }
+
+    public AclClientSettings getSettings() {
+        return settings;
     }
 
     public RuleRepository createRuleRepository() {
@@ -170,8 +185,17 @@ public class AclClientAdapter {
         // Build RestClient with custom ObjectMapper and HTTPS support
         HttpComponentsClientHttpRequestFactory requestFactory = getClientHttpRequestFactoryForHttps();
         return ApiClient.buildRestClientBuilder(defaultObjectMapper)
+                .configureMessageConverters(converters -> converters.withSmileConverter(smileConverter()))
                 .requestFactory(requestFactory)
                 .build();
+    }
+
+    /** Reads Smile responses with the settings of the generated JSON mapper. */
+    private static JacksonSmileHttpMessageConverter smileConverter() {
+        SmileMapper.Builder mapper = SmileMapper.builder()
+                .defaultDateFormat(ApiClient.createDefaultDateFormat())
+                .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+        return new JacksonSmileHttpMessageConverter(mapper);
     }
 
     static HttpComponentsClientHttpRequestFactory getClientHttpRequestFactoryForHttps() {
