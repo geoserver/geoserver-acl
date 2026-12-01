@@ -122,6 +122,18 @@ class AccesControlListApplicationTest extends AbstractAccesControlListApplicatio
         assertThat(geometry.getNumPositions()).isEqualTo(301);
     }
 
+    @Test
+    void testSmileFieldsMatchJson() throws Exception {
+        String ruleId = createRuleWithArea();
+        byte[] json = gunzip(fetchRule(ruleId, MediaType.APPLICATION_JSON_VALUE).body());
+        byte[] smile = fetchRule(ruleId, "application/x-jackson-smile").body();
+
+        Map<?, ?> fromJson = new ObjectMapper().readValue(json, Map.class);
+        Map<?, ?> fromSmile = new ObjectMapper(new SmileFactory()).readValue(smile, Map.class);
+
+        assertThat(fromSmile.keySet()).isEqualTo(fromJson.keySet());
+    }
+
     /** Creates a rule limited to a polygon of 300 vertices, large enough for its responses to be compressed. */
     private String createRuleWithArea() {
         loginAsAdmin();
