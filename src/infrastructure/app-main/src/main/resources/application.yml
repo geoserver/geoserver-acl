@@ -37,11 +37,8 @@ server:
     accept-count: ${tomcat.accept.count:100}
     accesslog.enabled: ${tomcat.accesslog.enabled:false}
     mbeanregistry.enabled: ${tomcat.mbeanregistry.enabled:false}
-    threads:
-      # Minimum amount of worker threads.
-      min-spare: ${tomcat.threads.min.spare:10}
-      # Maximum amount of worker threads.
-      max: ${tomcat.threads.max:64}
+    # Requests run on virtual threads on Java 21 and later (spring.threads.virtual.enabled).
+    # Tomcat ignores the server.tomcat.threads.* settings in that case, and uses the Spring Boot defaults on Java 17.
 
 
 spring:

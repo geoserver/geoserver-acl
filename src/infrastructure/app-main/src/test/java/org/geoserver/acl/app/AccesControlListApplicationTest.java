@@ -17,7 +17,9 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Map;
+import java.util.concurrent.Executor;
 import java.util.zip.GZIPInputStream;
+import org.apache.tomcat.util.threads.VirtualThreadExecutor;
 import org.geolatte.geom.ByteBuffer;
 import org.geolatte.geom.Geometry;
 import org.geolatte.geom.codec.Wkb;
@@ -25,11 +27,15 @@ import org.geoserver.acl.autoconfigure.security.SecurityConfigProperties;
 import org.geoserver.acl.autoconfigure.security.SecurityConfigProperties.PreauthHeaders;
 import org.geoserver.acl.webapi.v1.model.Rule;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledForJreRange;
+import org.junit.jupiter.api.condition.JRE;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.tomcat.TomcatWebServer;
+import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -84,6 +90,17 @@ class AccesControlListApplicationTest extends AbstractAccesControlListApplicatio
     @Test
     void testNoRabbitWithoutBus() {
         assertThat(context.getBeanNamesForType(ConnectionFactory.class)).isEmpty();
+    }
+
+    // Tomcat ignores the server.tomcat.threads.* settings when requests run on virtual threads
+    @Test
+    @EnabledForJreRange(min = JRE.JAVA_21)
+    void testVirtualThreadRequests() {
+        WebServerApplicationContext webContext = (WebServerApplicationContext) context;
+        TomcatWebServer server = (TomcatWebServer) webContext.getWebServer();
+        Executor executor =
+                server.getTomcat().getConnector().getProtocolHandler().getExecutor();
+        assertThat(executor).isInstanceOf(VirtualThreadExecutor.class);
     }
 
     @Test
