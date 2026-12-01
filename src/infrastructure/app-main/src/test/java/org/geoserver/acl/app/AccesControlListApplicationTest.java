@@ -25,10 +25,12 @@ import org.geoserver.acl.autoconfigure.security.SecurityConfigProperties;
 import org.geoserver.acl.autoconfigure.security.SecurityConfigProperties.PreauthHeaders;
 import org.geoserver.acl.webapi.v1.model.Rule;
 import org.junit.jupiter.api.Test;
+import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -43,6 +45,9 @@ class AccesControlListApplicationTest extends AbstractAccesControlListApplicatio
 
     @Autowired
     private SecurityConfigProperties securityConfig;
+
+    @Autowired
+    private ApplicationContext context;
 
     @LocalServerPort
     private int port;
@@ -73,6 +78,12 @@ class AccesControlListApplicationTest extends AbstractAccesControlListApplicatio
         assertThat(config.getUserHeader()).isEqualTo("sec-username");
         assertThat(config.getRolesHeader()).isEqualTo("sec-roles");
         assertThat(config.getAdminRoles()).containsExactly("ROLE_ADMINISTRATOR");
+    }
+
+    // the bus is off by default: no RabbitMQ connection, and no RabbitMQ health check to fail
+    @Test
+    void testNoRabbitWithoutBus() {
+        assertThat(context.getBeanNamesForType(ConnectionFactory.class)).isEmpty();
     }
 
     @Test

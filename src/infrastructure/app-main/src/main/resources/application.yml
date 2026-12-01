@@ -18,14 +18,18 @@ server:
   port: 8080
   shutdown: graceful
   servlet.context-path: /acl
-  # Let spring-boot's ForwardedHeaderFilter take care of reflecting the client-originated protocol and address in the HttpServletRequest  
-  forward-headers-strategy: framework
+  # Spring's ForwardedHeaderFilter reflects the protocol, address and path prefix of the client in the request.
+  # X-Forwarded-Prefix gives the path under which a gateway serves the service, as in GeoServer Cloud.
+  request.header.forwarded:
+    strategy: framework
+    naming: x-forwarded
+    use-prefix: true
   compression:
     enabled: true
     mime-types:
       - application/json
   tomcat:
-    use-relative-redirects: true
+    servlet.use-relative-redirects: true
     # Maximum number of connections that the server accepts and processes at any given time.
     # Once the limit has been reached, the operating system may still accept connections based on the "acceptCount" property.
     max-connections: ${tomcat.max.connections:8192}
@@ -94,8 +98,8 @@ spring:
       - org.springframework.boot.restclient.autoconfigure.RestTemplateAutoConfiguration
       # RabbitMQ autoconfigurations - disabled by default since geoserver.bus.enabled=false
       # Re-enabled by AclSpringCloudBusAutoConfiguration @Import when bus is enabled
-      - org.springframework.boot.amqp.autoconfigure.RabbitAutoConfiguration
-      - org.springframework.boot.amqp.autoconfigure.health.RabbitHealthContributorAutoConfiguration
+      - org.springframework.boot.rabbitmq.autoconfigure.RabbitAutoConfiguration
+      - org.springframework.boot.rabbitmq.autoconfigure.health.RabbitHealthContributorAutoConfiguration
   jpa:
     open-in-view: false
   rabbitmq:
@@ -221,8 +225,8 @@ spring:
     - org.springframework.boot.restclient.autoconfigure.RestTemplateAutoConfiguration
     # RabbitMQ autoconfigurations - disabled by default since geoserver.bus.enabled=false
     # Re-enabled by AclSpringCloudBusAutoConfiguration @Import when bus is enabled
-    - org.springframework.boot.amqp.autoconfigure.RabbitAutoConfiguration
-    - org.springframework.boot.amqp.autoconfigure.health.RabbitHealthContributorAutoConfiguration
+    - org.springframework.boot.rabbitmq.autoconfigure.RabbitAutoConfiguration
+    - org.springframework.boot.rabbitmq.autoconfigure.health.RabbitHealthContributorAutoConfiguration
 
     - org.geoserver.acl.autoconfigure.webapi.server.GeoServerAclWebApiServerAutoConfiguration
     - org.geoserver.acl.autoconfigure.messaging.bus.AclSpringCloudBusAutoConfiguration
