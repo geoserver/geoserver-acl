@@ -30,6 +30,7 @@ import org.geoserver.acl.authorization.cache.CachedGrant;
 import org.geoserver.acl.authorization.cache.GeometryId;
 import org.geoserver.acl.autoconfigure.security.SecurityConfigProperties;
 import org.geoserver.acl.autoconfigure.security.SecurityConfigProperties.PreauthHeaders;
+import org.geoserver.acl.config.authorization.cache.AuthorizationCacheSettings;
 import org.geoserver.acl.config.authorization.cache.AuthorizationCaches;
 import org.geoserver.acl.webapi.v1.model.Rule;
 import org.junit.jupiter.api.Test;
@@ -137,6 +138,14 @@ class AccesControlListApplicationTest extends AbstractAccesControlListApplicatio
                         AuthorizationCaches.GRANT_AREAS,
                         AuthorizationCaches.ADMIN_ACCESS,
                         AuthorizationCaches.ACCESS_SUMMARY);
+    }
+
+    // GeoServer caches a late decision, but not a failed call
+    @Test
+    void testNoWaitTimeout() {
+        AuthorizationCacheSettings settings = context.getBean(AuthorizationCacheSettings.class);
+
+        assertThat(settings.waitTimeout()).isNull();
     }
 
     @Test

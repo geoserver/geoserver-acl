@@ -35,7 +35,8 @@ spring:
 | `geoserver.acl.client.cache.max-weight` | | Memory limit of the data access decisions and their areas, such as `512MB`. It overrides `heap-percent`. |
 | `geoserver.acl.client.cache.max-entries` | `10000` | Entry limit of the workspace admin decisions, and of the access summaries. |
 | `geoserver.acl.client.cache.executor` | `auto` | Threads computing the decisions missing from the cache: `auto` uses virtual threads on Java 24 and later, `virtual` always, `pool` never. |
-| `geoserver.acl.client.cache.pool-size` | twice the processors, at least 16 | Threads of the `pool` executor. |
+| `geoserver.acl.client.cache.pool-size` | twice the processors, at least 16 | Threads of the `pool` executor. With a wait timeout, up to 1,000 loads wait for a free thread, and a request that needs another load fails at once. |
+| `geoserver.acl.client.cache.wait-timeout` | `none` | Longest time a request waits for its decision, as a duration above zero, or `none`. The limit applies to each wait: if the area of a cached decision left the cache, the request waits for the area again. When the time runs out, the request fails, as it does when the ACL service cannot be reached, and the decision enters the cache once it arrives. GeoServer waits up to `PT10S` by default. Keep `none` on the service: GeoServer caches a late decision, but not a failed call. |
 
 ### Authentication Modes
 

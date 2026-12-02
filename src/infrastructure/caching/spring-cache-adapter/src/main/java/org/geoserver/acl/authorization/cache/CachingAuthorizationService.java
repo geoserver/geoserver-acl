@@ -5,7 +5,10 @@
 package org.geoserver.acl.authorization.cache;
 
 import com.github.benmanes.caffeine.cache.AsyncCache;
+import java.time.Duration;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.LongAdder;
+import java.util.function.Supplier;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import org.geoserver.acl.authorization.AccessInfo;
@@ -18,6 +21,7 @@ import org.geoserver.acl.authorization.AuthorizationService;
 import org.geoserver.acl.authorization.ForwardingAuthorizationService;
 import org.geoserver.acl.domain.adminrules.AdminRuleEvent;
 import org.geoserver.acl.domain.rules.RuleEvent;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.event.EventListener;
 
 /**
@@ -35,6 +39,14 @@ import org.springframework.context.event.EventListener;
  * <p>The data access decisions hold one copy of each distinct area, shared by the decisions with
  * equal areas.
  *
+ * <p>A request waits for its decision at most the wait timeout, if there is one. If the area of a
+ * cached decision left the cache, the request waits for the area again, with the same limit. When
+ * the time runs out, the request fails with a {@link DecisionTimeoutException}. The load goes on,
+ * and its decision serves the next requests.
+ *
+ * <p>The request fails instead of being denied, because GeoServer combines several decisions per
+ * request. A made-up denial among them could lift the area limit of another decision.
+ *
  * @see DecisionCache
  * @see SharedAreaDecisions
  */
@@ -44,18 +56,20 @@ public class CachingAuthorizationService extends ForwardingAuthorizationService 
     private final SharedAreaDecisions ruleAccessCache;
     private final DecisionCache<AdminAccessRequest, AdminAccessInfo> adminRuleAccessCache;
     private final DecisionCache<AccessSummaryRequest, AccessSummary> viewablesCache;
+    private final LongAdder timeouts = new LongAdder();
 
     public CachingAuthorizationService(
             @NonNull AuthorizationService delegate,
             @NonNull DataAccessCaches dataAccessCaches,
             @NonNull AsyncCache<AdminAccessRequest, AdminAccessInfo> adminAccessCache,
             @NonNull AsyncCache<AccessSummaryRequest, AccessSummary> viewablesCache,
-            @NonNull Executor loadExecutor) {
+            @NonNull Executor loadExecutor,
+            @Nullable Duration waitTimeout) {
         super(delegate);
 
-        this.ruleAccessCache = new SharedAreaDecisions(dataAccessCaches, loadExecutor);
-        this.adminRuleAccessCache = new DecisionCache<>(adminAccessCache, loadExecutor);
-        this.viewablesCache = new DecisionCache<>(viewablesCache, loadExecutor);
+        this.ruleAccessCache = new SharedAreaDecisions(dataAccessCaches, loadExecutor, waitTimeout);
+        this.adminRuleAccessCache = new DecisionCache<>(adminAccessCache, loadExecutor, waitTimeout);
+        this.viewablesCache = new DecisionCache<>(viewablesCache, loadExecutor, waitTimeout);
     }
 
     @EventListener(RuleEvent.class)
@@ -74,7 +88,7 @@ public class CachingAuthorizationService extends ForwardingAuthorizationService 
 
     @Override
     public AccessInfo getAccessInfo(@NonNull AccessRequest request) {
-        return ruleAccessCache.get(request, this::load);
+        return countingTimeouts(request, () -> ruleAccessCache.get(request, this::load));
     }
 
     private AccessInfo load(AccessRequest request) {
@@ -83,7 +97,7 @@ public class CachingAuthorizationService extends ForwardingAuthorizationService 
 
     @Override
     public AdminAccessInfo getAdminAuthorization(@NonNull AdminAccessRequest request) {
-        return adminRuleAccessCache.get(request, this::load);
+        return countingTimeouts(request, () -> adminRuleAccessCache.get(request, this::load));
     }
 
     private AdminAccessInfo load(AdminAccessRequest request) {
@@ -92,7 +106,7 @@ public class CachingAuthorizationService extends ForwardingAuthorizationService 
 
     @Override
     public AccessSummary getUserAccessSummary(@NonNull AccessSummaryRequest request) {
-        return viewablesCache.get(request, this::load);
+        return countingTimeouts(request, () -> viewablesCache.get(request, this::load));
     }
 
     private AccessSummary load(AccessSummaryRequest request) {
@@ -102,6 +116,25 @@ public class CachingAuthorizationService extends ForwardingAuthorizationService 
     private <A> A logLoaded(Object request, A accessInfo) {
         log.debug("loaded {} -> {}", request, accessInfo);
         return accessInfo;
+    }
+
+    /** Counts and logs a request whose decision did not arrive in time, and fails it. */
+    private <A> A countingTimeouts(Object request, Supplier<A> decision) {
+        try {
+            return decision.get();
+        } catch (DecisionTimeoutException e) {
+            timeouts.increment();
+            log.warn("{}: {}", e.getMessage(), request);
+            throw e;
+        }
+    }
+
+    /**
+     * The requests failed because their decision did not arrive within the wait timeout, or because their thread was
+     * interrupted while waiting.
+     */
+    public long timeouts() {
+        return timeouts.sum();
     }
 
     public void evictAll() {

@@ -30,7 +30,8 @@ public final class CachingContexts {
     static final Map<String, Object> SERVICE_CACHE_PROPERTIES = Map.of(
             "geoserver.acl.client.cache.ttl", "none",
             "geoserver.acl.client.cache.idle-expiry", "PT10M",
-            "geoserver.acl.client.cache.heap-percent", "25");
+            "geoserver.acl.client.cache.heap-percent", "25",
+            "geoserver.acl.client.cache.wait-timeout", "none");
 
     private CachingContexts() {}
 

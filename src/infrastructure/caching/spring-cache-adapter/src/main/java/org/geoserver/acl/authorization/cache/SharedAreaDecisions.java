@@ -4,6 +4,7 @@
  */
 package org.geoserver.acl.authorization.cache;
 
+import java.time.Duration;
 import java.util.concurrent.Executor;
 import java.util.function.Function;
 import org.geolatte.geom.Geometry;
@@ -26,9 +27,9 @@ final class SharedAreaDecisions {
     private final DecisionCache<GeometryId, Geometry<?>> areas;
     private final AreaBudget budget;
 
-    SharedAreaDecisions(DataAccessCaches caches, Executor loadExecutor) {
-        this.grants = new DecisionCache<>(caches.grants(), loadExecutor);
-        this.areas = new DecisionCache<>(caches.areas(), loadExecutor);
+    SharedAreaDecisions(DataAccessCaches caches, Executor loadExecutor, @Nullable Duration waitTimeout) {
+        this.grants = new DecisionCache<>(caches.grants(), loadExecutor, waitTimeout);
+        this.areas = new DecisionCache<>(caches.areas(), loadExecutor, waitTimeout);
         this.budget = caches.budget();
     }
 

@@ -27,6 +27,9 @@ import org.springframework.util.unit.DataSize;
  * @param executor the executor of the loads, from {@code executor}: {@code auto} (the default), {@code virtual} or
  *     {@code pool}
  * @param poolSize the threads of the pool, from {@code pool-size}: twice the processors and at least 16 by default
+ * @param waitTimeout the longest wait for a decision, or for the area of a cached decision, from {@code
+ *     wait-timeout}: a duration above zero, {@code PT10S} by default, or {@code none} for {@code null}. A request
+ *     still waiting then fails.
  */
 public record AuthorizationCacheSettings(
         @Nullable Duration ttl,
@@ -35,7 +38,8 @@ public record AuthorizationCacheSettings(
         @Nullable Long maxWeight,
         long maxEntries,
         String executor,
-        int poolSize) {
+        int poolSize,
+        @Nullable Duration waitTimeout) {
 
     private static final String PREFIX = "geoserver.acl.client.cache.";
     static final String TTL = PREFIX + "ttl";
@@ -45,22 +49,26 @@ public record AuthorizationCacheSettings(
     static final String MAX_ENTRIES = PREFIX + "max-entries";
     static final String EXECUTOR = PREFIX + "executor";
     static final String POOL_SIZE = PREFIX + "pool-size";
+    static final String WAIT_TIMEOUT = PREFIX + "wait-timeout";
 
     private static final String NONE = "none";
     private static final Duration DEFAULT_TTL = Duration.ofSeconds(30);
     private static final int DEFAULT_HEAP_PERCENT = 10;
     private static final long DEFAULT_MAX_ENTRIES = 10_000;
     private static final String DEFAULT_EXECUTOR = "auto";
+    private static final Duration DEFAULT_WAIT_TIMEOUT = Duration.ofSeconds(10);
 
     public static AuthorizationCacheSettings from(PropertyResolver resolver) {
-        Duration ttl = duration(resolver, TTL, DEFAULT_TTL);
-        Duration idleExpiry = duration(resolver, IDLE_EXPIRY, null);
+        Duration ttl = expiry(resolver, TTL, DEFAULT_TTL);
+        Duration idleExpiry = expiry(resolver, IDLE_EXPIRY, null);
         int heapPercent = heapPercent(resolver);
         Long maxWeight = maxWeight(resolver);
         long maxEntries = maxEntries(resolver);
         String executor = resolver.getProperty(EXECUTOR, DEFAULT_EXECUTOR);
         int poolSize = poolSize(resolver);
-        return new AuthorizationCacheSettings(ttl, idleExpiry, heapPercent, maxWeight, maxEntries, executor, poolSize);
+        Duration waitTimeout = waitTimeout(resolver);
+        return new AuthorizationCacheSettings(
+                ttl, idleExpiry, heapPercent, maxWeight, maxEntries, executor, poolSize, waitTimeout);
     }
 
     /**
@@ -86,19 +94,29 @@ public record AuthorizationCacheSettings(
         return maxHeapBytes / 100 * heapPercent;
     }
 
-    private static @Nullable Duration duration(
+    private static @Nullable Duration expiry(
             PropertyResolver resolver, String property, @Nullable Duration defaultValue) {
+        String expected = "a duration such as PT30S, or none";
+        return duration(resolver, property, defaultValue, duration -> !duration.isNegative(), expected);
+    }
+
+    private static @Nullable Duration waitTimeout(PropertyResolver resolver) {
+        String expected = "a duration above zero such as PT10S, or none";
+        Predicate<Duration> aboveZero = duration -> duration.compareTo(Duration.ZERO) > 0;
+        return duration(resolver, WAIT_TIMEOUT, DEFAULT_WAIT_TIMEOUT, aboveZero, expected);
+    }
+
+    private static @Nullable Duration duration(
+            PropertyResolver resolver,
+            String property,
+            @Nullable Duration defaultValue,
+            Predicate<Duration> valid,
+            String expected) {
         String value = resolver.getProperty(property);
         if (value != null && NONE.equalsIgnoreCase(value.trim())) {
             return null;
         }
-        return read(
-                resolver,
-                property,
-                defaultValue,
-                Duration::parse,
-                duration -> !duration.isNegative(),
-                "a duration such as PT30S, or none");
+        return read(resolver, property, defaultValue, Duration::parse, valid, expected);
     }
 
     private static int heapPercent(PropertyResolver resolver) {

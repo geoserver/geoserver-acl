@@ -17,16 +17,20 @@ import static org.mockito.Mockito.when;
 import com.github.benmanes.caffeine.cache.AsyncCache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import java.time.Duration;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Handler;
 import java.util.logging.Level;
@@ -49,6 +53,7 @@ import org.geoserver.acl.domain.rules.RuleEvent;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.stubbing.Answer;
 
 class CachingAuthorizationServiceTest {
 
@@ -65,6 +70,7 @@ class CachingAuthorizationServiceTest {
     private AsyncCache<AccessSummaryRequest, AccessSummary> viewablesCache;
     private final ExecutorService loadExecutor = Executors.newCachedThreadPool();
     private final ExecutorService callers = Executors.newCachedThreadPool();
+    private Duration waitTimeout;
 
     @BeforeEach
     void setUp() {
@@ -84,7 +90,7 @@ class CachingAuthorizationServiceTest {
 
     private CachingAuthorizationService newCachingService() {
         return new CachingAuthorizationService(
-                delegate, dataAccessCaches(), adminAccessCache, viewablesCache, loadExecutor);
+                delegate, dataAccessCaches(), adminAccessCache, viewablesCache, loadExecutor, waitTimeout);
     }
 
     private DataAccessCaches dataAccessCaches() {
@@ -97,22 +103,23 @@ class CachingAuthorizationServiceTest {
         assertThrows(
                 npe,
                 () -> new CachingAuthorizationService(
-                        null, dataAccessCaches(), adminAccessCache, viewablesCache, loadExecutor));
-        assertThrows(
-                npe,
-                () -> new CachingAuthorizationService(delegate, null, adminAccessCache, viewablesCache, loadExecutor));
+                        null, dataAccessCaches(), adminAccessCache, viewablesCache, loadExecutor, null));
         assertThrows(
                 npe,
                 () -> new CachingAuthorizationService(
-                        delegate, dataAccessCaches(), null, viewablesCache, loadExecutor));
+                        delegate, null, adminAccessCache, viewablesCache, loadExecutor, null));
         assertThrows(
                 npe,
                 () -> new CachingAuthorizationService(
-                        delegate, dataAccessCaches(), adminAccessCache, null, loadExecutor));
+                        delegate, dataAccessCaches(), null, viewablesCache, loadExecutor, null));
         assertThrows(
                 npe,
                 () -> new CachingAuthorizationService(
-                        delegate, dataAccessCaches(), adminAccessCache, viewablesCache, null));
+                        delegate, dataAccessCaches(), adminAccessCache, null, loadExecutor, null));
+        assertThrows(
+                npe,
+                () -> new CachingAuthorizationService(
+                        delegate, dataAccessCaches(), adminAccessCache, viewablesCache, null, null));
     }
 
     @Test
@@ -494,6 +501,179 @@ class CachingAuthorizationServiceTest {
         for (int i = 0; i < 3; i++) {
             assertThat(caching.getAccessInfo(req).intersectArea()).isEqualTo(area(AREA));
         }
+    }
+
+    // GeoServer combines decisions: a made-up denial among them could lift the area limit of another
+    @Test
+    void testWaitTimeoutFails() {
+        caching = withWaitTimeout(Duration.ofMillis(100));
+        AccessRequest req = request("ROLE_A");
+        CountDownLatch release = new CountDownLatch(1);
+        when(delegate.getAccessInfo(req)).thenAnswer(blocked(release, AccessInfo.ALLOW_ALL));
+
+        assertThatThrownBy(() -> caching.getAccessInfo(req))
+                .isInstanceOf(DecisionTimeoutException.class)
+                .hasMessageContaining("PT0.1S")
+                .satisfies(timeout -> assertThat(timeout.getStackTrace()).isNotEmpty());
+        assertThat(caching.timeouts()).isEqualTo(1);
+        release.countDown();
+    }
+
+    // the load goes on after the timeout, and its decision serves the next requests
+    @Test
+    void testLateDecisionCached() throws Exception {
+        caching = withWaitTimeout(Duration.ofMillis(100));
+        AccessRequest req = request("ROLE_A");
+        AccessInfo expected = AccessInfo.ALLOW_ALL.withMatchingRules(List.of("1"));
+        CountDownLatch release = new CountDownLatch(1);
+        when(delegate.getAccessInfo(req)).thenAnswer(blocked(release, expected));
+
+        assertThatThrownBy(() -> caching.getAccessInfo(req)).isInstanceOf(DecisionTimeoutException.class);
+        release.countDown();
+        awaitLoadCallbacks();
+
+        assertThat(caching.getAccessInfo(req)).isSameAs(expected);
+        verify(delegate, times(1)).getAccessInfo(req);
+    }
+
+    @Test
+    void testJoinerTimesOut() throws Exception {
+        caching = withWaitTimeout(Duration.ofMillis(100));
+        AccessRequest req = request("ROLE_A");
+        CountDownLatch loading = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        when(delegate.getAccessInfo(req))
+                .thenAnswer(invocation -> answerWhenReleased(loading, release, AccessInfo.ALLOW_ALL));
+
+        Future<AccessInfo> first = callers.submit(() -> caching.getAccessInfo(req));
+        await(loading);
+        Future<AccessInfo> second = callers.submit(() -> caching.getAccessInfo(req));
+
+        assertThatThrownBy(() -> first.get(TIMEOUT_SECONDS, TimeUnit.SECONDS))
+                .hasCauseInstanceOf(DecisionTimeoutException.class);
+        assertThatThrownBy(() -> second.get(TIMEOUT_SECONDS, TimeUnit.SECONDS))
+                .hasCauseInstanceOf(DecisionTimeoutException.class);
+        assertThat(caching.timeouts()).isEqualTo(2);
+        verify(delegate, times(1)).getAccessInfo(req);
+        release.countDown();
+    }
+
+    @Test
+    void testAdminTimeoutFails() {
+        caching = withWaitTimeout(Duration.ofMillis(100));
+        AdminAccessRequest req =
+                AdminAccessRequest.builder().roles("ROLE_A").workspace("ws").build();
+        AdminAccessInfo admin =
+                AdminAccessInfo.builder().workspace("ws").admin(true).build();
+        CountDownLatch release = new CountDownLatch(1);
+        when(delegate.getAdminAuthorization(req)).thenAnswer(blocked(release, admin));
+
+        assertThatThrownBy(() -> caching.getAdminAuthorization(req)).isInstanceOf(DecisionTimeoutException.class);
+        release.countDown();
+    }
+
+    @Test
+    void testSummaryTimeoutFails() {
+        caching = withWaitTimeout(Duration.ofMillis(100));
+        AccessSummaryRequest req =
+                AccessSummaryRequest.builder().roles("ROLE_A").build();
+        CountDownLatch release = new CountDownLatch(1);
+        when(delegate.getUserAccessSummary(req)).thenAnswer(blocked(release, AccessSummary.of()));
+
+        assertThatThrownBy(() -> caching.getUserAccessSummary(req)).isInstanceOf(DecisionTimeoutException.class);
+        release.countDown();
+    }
+
+    // the caller stays interrupted, for its own code to stop
+    @Test
+    void testInterruptFails() throws Exception {
+        caching = withWaitTimeout(Duration.ofSeconds(TIMEOUT_SECONDS));
+        AccessRequest req = request("ROLE_A");
+        CountDownLatch release = new CountDownLatch(1);
+        when(delegate.getAccessInfo(req)).thenAnswer(blocked(release, AccessInfo.ALLOW_ALL));
+
+        Future<Boolean> stillInterrupted = callers.submit(() -> {
+            Thread.currentThread().interrupt();
+            assertThatThrownBy(() -> caching.getAccessInfo(req)).isInstanceOf(DecisionTimeoutException.class);
+            return Thread.currentThread().isInterrupted();
+        });
+
+        assertThat(stillInterrupted.get(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+        release.countDown();
+    }
+
+    // a load that fails in time is a failure, not a timeout
+    @Test
+    void testTimeoutKeepsFailure() {
+        caching = withWaitTimeout(Duration.ofSeconds(TIMEOUT_SECONDS));
+        AccessRequest req = request("ROLE_A");
+        IllegalStateException failure = new IllegalStateException("service unavailable");
+        when(delegate.getAccessInfo(req)).thenThrow(failure);
+
+        assertThatThrownBy(() -> caching.getAccessInfo(req)).isSameAs(failure);
+        assertThat(caching.timeouts()).isZero();
+    }
+
+    // a hit whose area left the cache waits for the area with the same limit, and its decision stays cached
+    @Test
+    void testAreaReloadTimesOut() throws Exception {
+        caching = withWaitTimeout(Duration.ofMillis(100));
+        AccessRequest req = request("ROLE_A");
+        CountDownLatch release = new CountDownLatch(1);
+        when(delegate.getAccessInfo(req))
+                .thenAnswer(invocation -> allowedIn(AREA))
+                .thenAnswer(blocked(release, allowedIn(AREA)));
+        caching.getAccessInfo(req);
+        // the hit waits for the stored decision, whose area is then in the cache
+        caching.getAccessInfo(req);
+        areasCache.synchronous().invalidateAll();
+
+        assertThatThrownBy(() -> caching.getAccessInfo(req)).isInstanceOf(DecisionTimeoutException.class);
+        assertThat(caching.timeouts()).isEqualTo(1);
+        release.countDown();
+        awaitLoadCallbacks();
+
+        assertThat(caching.getAccessInfo(req).intersectArea()).isEqualTo(area(AREA));
+        verify(delegate, times(2)).getAccessInfo(req);
+    }
+
+    // a load rejected by a full executor fails its request, and leaves nothing in the cache
+    @Test
+    void testRejectedLoadFails() {
+        AccessRequest req = request("ROLE_A");
+        when(delegate.getAccessInfo(req)).thenReturn(AccessInfo.ALLOW_ALL);
+        AtomicBoolean full = new AtomicBoolean(true);
+        Executor fullOnce = load -> {
+            if (full.getAndSet(false)) {
+                throw new RejectedExecutionException("queue full");
+            }
+            loadExecutor.execute(load);
+        };
+        waitTimeout = Duration.ofSeconds(1);
+        caching = new CachingAuthorizationService(
+                delegate, dataAccessCaches(), adminAccessCache, viewablesCache, fullOnce, waitTimeout);
+
+        assertThatThrownBy(() -> caching.getAccessInfo(req)).isInstanceOf(RejectedExecutionException.class);
+        assertThat(caching.getAccessInfo(req)).isSameAs(AccessInfo.ALLOW_ALL);
+    }
+
+    // a timeout too long to count in nanoseconds waits as long as it can, instead of failing each request
+    @Test
+    void testHugeWaitTimeout() {
+        caching = withWaitTimeout(ChronoUnit.FOREVER.getDuration());
+        AccessRequest req = request("ROLE_A");
+        when(delegate.getAccessInfo(req)).thenReturn(AccessInfo.ALLOW_ALL);
+
+        assertThat(caching.getAccessInfo(req)).isSameAs(AccessInfo.ALLOW_ALL);
+    }
+
+    private CachingAuthorizationService withWaitTimeout(Duration timeout) {
+        waitTimeout = timeout;
+        return newCachingService();
+    }
+
+    private static <T> Answer<T> blocked(CountDownLatch release, T answer) {
+        return invocation -> answerWhenReleased(new CountDownLatch(1), release, answer);
     }
 
     private static AccessRequest request(String role) {
