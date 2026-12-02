@@ -10,6 +10,8 @@ import static org.awaitility.Awaitility.await;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import com.sun.net.httpserver.HttpsConfigurator;
+import com.sun.net.httpserver.HttpsServer;
 import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
@@ -19,6 +21,9 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.KeyStore;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -32,6 +37,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.net.ssl.KeyManagerFactory;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLHandshakeException;
 import org.geoserver.acl.authorization.AccessInfo;
 import org.geoserver.acl.authorization.AccessRequest;
 import org.geoserver.acl.authorization.AuthorizationService;
@@ -43,6 +51,7 @@ import org.geoserver.acl.webapi.client.AclClientSettings.ResponseFormat;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.ResourceAccessException;
 import tools.jackson.dataformat.smile.SmileMapper;
@@ -292,6 +301,43 @@ class AclClientAdapterTest {
         }
     }
 
+    @Test
+    void testClosedClient() {
+        service.answer(JSON, utf8(ALLOW));
+        AclClientAdapter client = client();
+        AuthorizationService authorization = client.createAuthorizationService();
+        authorization.getAccessInfo(request());
+
+        client.close();
+
+        assertThatThrownBy(() -> authorization.getAccessInfo(request())).isInstanceOf(IllegalStateException.class);
+    }
+
+    // the trust store of the JVM does not hold a self-signed certificate
+    @Test
+    void testUntrustedCertificate(@TempDir Path directory) throws Exception {
+        service.stop();
+        service = FakeAclService.startTls(selfSigned(directory));
+        service.answer(JSON, utf8(ALLOW));
+        AuthorizationService authorization = client().createAuthorizationService();
+
+        assertThatThrownBy(() -> authorization.getAccessInfo(request()))
+                .isInstanceOf(ResourceAccessException.class)
+                .hasCauseInstanceOf(SSLHandshakeException.class);
+    }
+
+    @Test
+    void testTrustAllCertificates(@TempDir Path directory) throws Exception {
+        service.stop();
+        service = FakeAclService.startTls(selfSigned(directory));
+        service.answer(JSON, utf8(ALLOW));
+        AclClientSettings settings = AclClientSettings.defaults().withTrustAllCertificates(true);
+
+        AccessInfo access = client(settings).createAuthorizationService().getAccessInfo(request());
+
+        assertThat(access.grant()).isEqualTo(GrantType.ALLOW);
+    }
+
     private AclClientAdapter client() {
         return client(AclClientSettings.defaults());
     }
@@ -310,6 +356,52 @@ class AclClientAdapterTest {
 
     private static byte[] utf8(String value) {
         return value.getBytes(StandardCharsets.UTF_8);
+    }
+
+    /** A TLS context serving a self-signed certificate for 127.0.0.1, made by the keytool of the running JDK. */
+    private static SSLContext selfSigned(Path directory) throws Exception {
+        Path keystore = directory.resolve("service.p12");
+        char[] password = "changeit".toCharArray();
+        generateKeyPair(keystore, password);
+        KeyStore store = KeyStore.getInstance("PKCS12");
+        try (InputStream in = Files.newInputStream(keystore)) {
+            store.load(in, password);
+        }
+        KeyManagerFactory keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+        keys.init(store, password);
+        SSLContext context = SSLContext.getInstance("TLS");
+        context.init(keys.getKeyManagers(), null, null);
+        return context;
+    }
+
+    private static void generateKeyPair(Path keystore, char[] password) throws Exception {
+        Path keytool = Path.of(System.getProperty("java.home"), "bin", "keytool");
+        String secret = new String(password);
+        Process process = new ProcessBuilder(
+                        keytool.toString(),
+                        "-genkeypair",
+                        "-alias",
+                        "service",
+                        "-keyalg",
+                        "RSA",
+                        "-dname",
+                        "CN=localhost",
+                        "-ext",
+                        "SAN=ip:127.0.0.1",
+                        "-validity",
+                        "1",
+                        "-storetype",
+                        "PKCS12",
+                        "-keystore",
+                        keystore.toString(),
+                        "-storepass",
+                        secret,
+                        "-keypass",
+                        secret)
+                .redirectErrorStream(true)
+                .start();
+        String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertThat(process.waitFor()).as(output).isZero();
     }
 
     /**
@@ -336,8 +428,20 @@ class AclClientAdapterTest {
         }
 
         static FakeAclService start() throws IOException {
-            InetSocketAddress address = new InetSocketAddress(InetAddress.getLoopbackAddress(), 0);
-            HttpServer server = HttpServer.create(address, 0);
+            return start(HttpServer.create(loopback(), 0));
+        }
+
+        static FakeAclService startTls(SSLContext context) throws IOException {
+            HttpsServer server = HttpsServer.create(loopback(), 0);
+            server.setHttpsConfigurator(new HttpsConfigurator(context));
+            return start(server);
+        }
+
+        private static InetSocketAddress loopback() {
+            return new InetSocketAddress(InetAddress.getLoopbackAddress(), 0);
+        }
+
+        private static FakeAclService start(HttpServer server) {
             ExecutorService executor = Executors.newCachedThreadPool();
             FakeAclService service = new FakeAclService(server, executor);
             server.createContext("/api/", service::handle);
@@ -382,6 +486,11 @@ class AclClientAdapterTest {
         }
 
         String basePath() {
+            if (server instanceof HttpsServer) {
+                // one address: a failed handshake on 127.0.0.1 would otherwise give way to a refused ::1
+                InetSocketAddress address = server.getAddress();
+                return "https://" + address.getAddress().getHostAddress() + ":" + address.getPort() + "/api";
+            }
             return "http://localhost:" + server.getAddress().getPort() + "/api";
         }
 

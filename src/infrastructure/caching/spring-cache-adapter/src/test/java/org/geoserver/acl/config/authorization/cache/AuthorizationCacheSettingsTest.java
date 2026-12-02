@@ -20,6 +20,7 @@ class AuthorizationCacheSettingsTest {
     private static final String MAX_ENTRIES = "geoserver.acl.client.cache.max-entries";
     private static final String POOL_SIZE = "geoserver.acl.client.cache.pool-size";
     private static final String WAIT_TIMEOUT = "geoserver.acl.client.cache.wait-timeout";
+    private static final String EXECUTOR = "geoserver.acl.client.cache.executor";
 
     private final MockEnvironment environment = new MockEnvironment();
 
@@ -35,6 +36,19 @@ class AuthorizationCacheSettingsTest {
         assertThat(settings.executor()).isEqualTo("auto");
         assertThat(settings.poolSize()).isEqualTo(LoadExecutors.defaultPoolSize());
         assertThat(settings.waitTimeout()).isEqualTo(Duration.ofSeconds(10));
+    }
+
+    // deployment templates set a variable to an empty value when the user gives none
+    @Test
+    void testBlankValues() {
+        AuthorizationCacheSettings defaults = AuthorizationCacheSettings.from(environment);
+        for (String property :
+                new String[] {TTL, IDLE_EXPIRY, HEAP_PERCENT, MAX_WEIGHT, MAX_ENTRIES, EXECUTOR, POOL_SIZE, WAIT_TIMEOUT
+                }) {
+            environment.setProperty(property, " ");
+        }
+
+        assertThat(AuthorizationCacheSettings.from(environment)).isEqualTo(defaults);
     }
 
     @Test
