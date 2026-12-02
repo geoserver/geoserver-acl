@@ -19,6 +19,7 @@ class AuthorizationCacheSettingsTest {
     private static final String MAX_WEIGHT = "geoserver.acl.client.cache.max-weight";
     private static final String MAX_ENTRIES = "geoserver.acl.client.cache.max-entries";
     private static final String POOL_SIZE = "geoserver.acl.client.cache.pool-size";
+    private static final String WAIT_TIMEOUT = "geoserver.acl.client.cache.wait-timeout";
 
     private final MockEnvironment environment = new MockEnvironment();
 
@@ -33,17 +34,20 @@ class AuthorizationCacheSettingsTest {
         assertThat(settings.maxEntries()).isEqualTo(10_000);
         assertThat(settings.executor()).isEqualTo("auto");
         assertThat(settings.poolSize()).isEqualTo(LoadExecutors.defaultPoolSize());
+        assertThat(settings.waitTimeout()).isEqualTo(Duration.ofSeconds(10));
     }
 
     @Test
     void testNoneKeyword() {
         environment.setProperty(TTL, "none");
         environment.setProperty(IDLE_EXPIRY, "NONE");
+        environment.setProperty(WAIT_TIMEOUT, "none");
 
         AuthorizationCacheSettings settings = AuthorizationCacheSettings.from(environment);
 
         assertThat(settings.ttl()).isNull();
         assertThat(settings.idleExpiry()).isNull();
+        assertThat(settings.waitTimeout()).isNull();
     }
 
     @Test
@@ -51,6 +55,14 @@ class AuthorizationCacheSettingsTest {
         environment.setProperty(TTL, "PT0S");
 
         assertThat(AuthorizationCacheSettings.from(environment).ttl()).isEqualTo(Duration.ZERO);
+    }
+
+    // a request that may not wait at all would fail each time its decision is not cached
+    @Test
+    void testZeroWaitTimeout() {
+        environment.setProperty(WAIT_TIMEOUT, "PT0S");
+
+        assertFailsNaming(WAIT_TIMEOUT);
     }
 
     @Test

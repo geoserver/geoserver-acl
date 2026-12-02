@@ -155,6 +155,9 @@ geoserver:
       # a 1.6 GB heap, the cold scenario of the large benchmark ran out of memory. max-weight (for example 512MB)
       # overrides it.
       heap-percent: 25
+      # GeoServer limits its own wait. The service answers each call, even late: GeoServer caches a late decision,
+      # but not a failed call.
+      wait-timeout: none
     datasource:
       jndi-name: ${acl.db.jndiName:java:comp/env/jdbc/acl}
       url: ${acl.db.url:}

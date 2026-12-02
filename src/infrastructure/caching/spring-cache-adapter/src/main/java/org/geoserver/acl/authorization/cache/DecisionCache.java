@@ -6,11 +6,15 @@ package org.geoserver.acl.authorization.cache;
 
 import com.github.benmanes.caffeine.cache.AsyncCache;
 import com.github.benmanes.caffeine.cache.Policy.FixedExpiration;
+import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
@@ -28,17 +32,22 @@ import org.jspecify.annotations.Nullable;
  * <p>Caffeine also logs a warning with the stack trace of each failed load, unless the load was cancelled. The
  * callers report the failure already: a failed load ends as a cancellation, with the exception of the loader as its
  * cause, and the callers throw that exception.
+ *
+ * <p>A caller waits at most the wait timeout, if there is one, and then throws a {@link DecisionTimeoutException}.
+ * Its load goes on, and the decision enters the cache for the next callers.
  */
 final class DecisionCache<K, V> {
 
     private final AsyncCache<K, V> cache;
     private final Executor loadExecutor;
     private final boolean keepsNothing;
+    private final @Nullable Duration waitTimeout;
 
-    DecisionCache(AsyncCache<K, V> cache, Executor loadExecutor) {
+    DecisionCache(AsyncCache<K, V> cache, Executor loadExecutor, @Nullable Duration waitTimeout) {
         this.cache = cache;
         this.loadExecutor = loadExecutor;
         this.keepsNothing = expiresOnWrite(cache);
+        this.waitTimeout = waitTimeout;
     }
 
     /** Waits for the decision, and throws the exception of a failed load as thrown by the loader. */
@@ -172,13 +181,34 @@ final class DecisionCache<K, V> {
         return new FailedLoad(failure);
     }
 
-    /** Waits for the result of the entry. If it failed, removes the entry and throws the failure of the loader. */
+    /**
+     * Waits for the result of the entry. If it failed, removes the entry and throws the failure of the loader. A
+     * caller that stops waiting leaves the entry in the cache, with its load.
+     */
     private <R> R join(K key, CompletableFuture<V> entry, CompletableFuture<R> result) {
         try {
-            return result.join();
+            return await(result);
         } catch (CancellationException | CompletionException e) {
             cache.asMap().remove(key, entry);
             throw unwrap(e);
+        }
+    }
+
+    /** Waits for the result, at most the wait timeout if there is one. An interrupted caller stays interrupted. */
+    private <R> R await(CompletableFuture<R> result) {
+        if (waitTimeout == null) {
+            return result.join();
+        }
+        try {
+            long nanos = TimeUnit.NANOSECONDS.convert(waitTimeout);
+            return result.get(nanos, TimeUnit.NANOSECONDS);
+        } catch (TimeoutException e) {
+            throw DecisionTimeoutException.timedOut(waitTimeout);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw DecisionTimeoutException.interrupted();
+        } catch (ExecutionException e) {
+            throw new CompletionException(e.getCause());
         }
     }
 

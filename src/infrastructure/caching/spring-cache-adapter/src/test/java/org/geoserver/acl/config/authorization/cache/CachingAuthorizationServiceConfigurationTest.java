@@ -5,6 +5,7 @@
 package org.geoserver.acl.config.authorization.cache;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.geoserver.acl.config.authorization.cache.AuthorizationCaches.ACCESS_SUMMARY;
 import static org.geoserver.acl.config.authorization.cache.AuthorizationCaches.ADMIN_ACCESS;
 import static org.geoserver.acl.config.authorization.cache.AuthorizationCaches.DATA_ACCESS;
@@ -18,9 +19,16 @@ import com.github.benmanes.caffeine.cache.AsyncCache;
 import com.github.benmanes.caffeine.cache.Policy;
 import com.github.benmanes.caffeine.cache.Policy.Eviction;
 import com.github.benmanes.caffeine.cache.Policy.FixedExpiration;
+import io.micrometer.core.instrument.FunctionCounter;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.binder.MeterBinder;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.geolatte.geom.Geometry;
 import org.geolatte.geom.codec.Wkt;
 import org.geoserver.acl.authorization.AccessInfo;
@@ -28,6 +36,7 @@ import org.geoserver.acl.authorization.AccessRequest;
 import org.geoserver.acl.authorization.AuthorizationService;
 import org.geoserver.acl.authorization.cache.CachedGrant;
 import org.geoserver.acl.authorization.cache.CachingAuthorizationService;
+import org.geoserver.acl.authorization.cache.DecisionTimeoutException;
 import org.geoserver.acl.authorization.cache.GeometryId;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -35,6 +44,7 @@ import org.springframework.boot.cache.autoconfigure.CacheAutoConfiguration;
 import org.springframework.boot.cache.autoconfigure.metrics.CacheMetricsAutoConfiguration;
 import org.springframework.boot.micrometer.metrics.autoconfigure.MetricsAutoConfiguration;
 import org.springframework.boot.micrometer.metrics.autoconfigure.export.simple.SimpleMetricsExportAutoConfiguration;
+import org.springframework.boot.test.context.FilteredClassLoader;
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.cache.CacheManager;
@@ -167,6 +177,78 @@ class CachingAuthorizationServiceConfigurationTest {
             assertThat(caches.dataAccess().areas().synchronous().getIfPresent(GeometryId.of(area)))
                     .isNull();
         });
+    }
+
+    @Test
+    void testWaitTimeoutProperty() {
+        runner.withPropertyValues("geoserver.acl.client.cache.wait-timeout=PT0.1S")
+                .run(context -> {
+                    AuthorizationService delegate = context.getBean("delegate", AuthorizationService.class);
+                    AuthorizationService caching = context.getBean(AuthorizationService.class);
+                    AccessRequest request =
+                            AccessRequest.builder().roles("ROLE_AUTHENTICATED").build();
+                    CountDownLatch release = new CountDownLatch(1);
+                    when(delegate.getAccessInfo(request)).thenAnswer(invocation -> {
+                        release.await(5, TimeUnit.SECONDS);
+                        return AccessInfo.ALLOW_ALL;
+                    });
+
+                    assertThatThrownBy(() -> caching.getAccessInfo(request))
+                            .isInstanceOf(DecisionTimeoutException.class);
+                    release.countDown();
+                });
+    }
+
+    @Test
+    void testTimeoutMetric() {
+        runner.withConfiguration(AutoConfigurations.of(
+                        MetricsAutoConfiguration.class, SimpleMetricsExportAutoConfiguration.class))
+                .withPropertyValues("geoserver.acl.client.cache.wait-timeout=PT0.1S")
+                .run(context -> {
+                    AuthorizationService delegate = context.getBean("delegate", AuthorizationService.class);
+                    AccessRequest request =
+                            AccessRequest.builder().roles("ROLE_AUTHENTICATED").build();
+                    CountDownLatch release = new CountDownLatch(1);
+                    when(delegate.getAccessInfo(request)).thenAnswer(invocation -> {
+                        release.await(5, TimeUnit.SECONDS);
+                        return AccessInfo.ALLOW_ALL;
+                    });
+
+                    AuthorizationService caching = context.getBean(AuthorizationService.class);
+                    assertThatThrownBy(() -> caching.getAccessInfo(request))
+                            .isInstanceOf(DecisionTimeoutException.class);
+                    release.countDown();
+
+                    MeterRegistry registry = context.getBean(MeterRegistry.class);
+                    FunctionCounter timeouts =
+                            registry.find("acl.authorization.timeouts").functionCounter();
+                    assertThat(timeouts).isNotNull();
+                    assertThat(timeouts.count()).isEqualTo(1);
+                });
+    }
+
+    // plain GeoServer has no Micrometer
+    @Test
+    void testNoMicrometer() {
+        runner.withClassLoader(new FilteredClassLoader(MeterBinder.class)).run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context).doesNotHaveBean("aclAuthorizationTimeouts");
+        });
+    }
+
+    // plain GeoServer loads the outer class only if no Micrometer type appears in its bytecode
+    @Test
+    void testOuterClassNoMicrometer() throws IOException {
+        String bytecode = classFile(CachingAuthorizationServiceConfiguration.class);
+
+        assertThat(bytecode).doesNotContain("io/micrometer");
+    }
+
+    private static String classFile(Class<?> type) throws IOException {
+        String resource = type.getSimpleName() + ".class";
+        try (InputStream in = type.getResourceAsStream(resource)) {
+            return new String(in.readAllBytes(), StandardCharsets.ISO_8859_1);
+        }
     }
 
     @Test

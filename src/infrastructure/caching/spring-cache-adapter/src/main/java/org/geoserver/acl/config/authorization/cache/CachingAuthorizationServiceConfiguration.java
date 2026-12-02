@@ -4,6 +4,8 @@
  */
 package org.geoserver.acl.config.authorization.cache;
 
+import io.micrometer.core.instrument.FunctionCounter;
+import io.micrometer.core.instrument.binder.MeterBinder;
 import java.time.Duration;
 import java.util.concurrent.Executor;
 import lombok.extern.slf4j.Slf4j;
@@ -13,9 +15,14 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.cache.caffeine.CaffeineCacheManager;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Condition;
+import org.springframework.context.annotation.ConditionContext;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 import org.springframework.core.env.PropertyResolver;
+import org.springframework.core.type.AnnotatedTypeMetadata;
+import org.springframework.util.ClassUtils;
 
 /**
  * Contributes:
@@ -23,6 +30,7 @@ import org.springframework.core.env.PropertyResolver;
  * <li> {@link CachingAuthorizationService}
  * <li> {@link AuthorizationCaches}, registered in the {@link CaffeineCacheManager} if there is one
  * <li> {@link AuthorizationCacheSettings}, from the {@code geoserver.acl.client.cache.*} properties
+ * <li> the {@code acl.authorization.timeouts} counter of the requests failed on timeout, if Micrometer is present
  * </ul>
  * Requires:
  * <ul>
@@ -48,13 +56,16 @@ public class CachingAuthorizationServiceConfiguration {
             AuthorizationCacheSettings aclAuthorizationCacheSettings) {
 
         Executor loadExecutor = LoadExecutors.create(
-                aclAuthorizationCacheSettings.executor(), aclAuthorizationCacheSettings.poolSize());
+                aclAuthorizationCacheSettings.executor(),
+                aclAuthorizationCacheSettings.poolSize(),
+                aclAuthorizationCacheSettings.waitTimeout());
         return new CachingAuthorizationService(
                 delegate,
                 aclAuthorizationCaches.dataAccess(),
                 aclAuthorizationCaches.adminAccess(),
                 aclAuthorizationCaches.summaries(),
-                loadExecutor);
+                loadExecutor,
+                aclAuthorizationCacheSettings.waitTimeout());
     }
 
     @Bean
@@ -80,11 +91,12 @@ public class CachingAuthorizationServiceConfiguration {
         log.info(
                 "ACL authorization caches: data access decisions and their areas up to {} MB, admin decisions and"
                         + " summaries up to {}"
-                        + " entries each, time-to-live {}, idle expiry {}",
+                        + " entries each, time-to-live {}, idle expiry {}, wait timeout {}",
                 maxWeightMegabytes,
                 settings.maxEntries(),
                 describe(settings.ttl()),
-                describe(settings.idleExpiry()));
+                describe(settings.idleExpiry()),
+                describe(settings.waitTimeout()));
     }
 
     private static String describe(@Nullable Duration expiry) {
@@ -92,5 +104,30 @@ public class CachingAuthorizationServiceConfiguration {
             return "none";
         }
         return expiry.toString();
+    }
+
+    /** Plain GeoServer has no Micrometer: its timeouts appear in the log only. */
+    @Configuration(proxyBeanMethods = false)
+    @Conditional(MicrometerPresent.class)
+    static class TimeoutMetricConfiguration {
+
+        @Bean
+        MeterBinder aclAuthorizationTimeouts(CachingAuthorizationService cachingAuthorizationService) {
+            return registry -> FunctionCounter.builder(
+                            "acl.authorization.timeouts",
+                            cachingAuthorizationService,
+                            CachingAuthorizationService::timeouts)
+                    .description("Requests failed because their decision did not arrive within the wait timeout,"
+                            + " or because their wait was interrupted")
+                    .register(registry);
+        }
+    }
+
+    static class MicrometerPresent implements Condition {
+
+        @Override
+        public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
+            return ClassUtils.isPresent("io.micrometer.core.instrument.binder.MeterBinder", context.getClassLoader());
+        }
     }
 }
