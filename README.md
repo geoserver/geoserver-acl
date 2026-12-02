@@ -121,7 +121,7 @@ services:
       - PG_PORT=5432
       - PG_DB=acl
       - PG_SCHEMA=acl
-      - PG_USER=acl
+      - PG_USERNAME=acl
       - PG_PASSWORD=acls3cr3t
     ports:
       - 8080:8080
