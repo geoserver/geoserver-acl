@@ -110,6 +110,7 @@ nav:
   - Administrator Guide:
     - admin_guide/index.md
     - Installation: admin_guide/installation.md
+    - Upgrading to 3.1: admin_guide/upgrading.md
     - Configuration: admin_guide/configuration.md
     - Rule Management: admin_guide/rule_management.md
     - Admin Rule Management: admin_guide/admin_rule_management.md
