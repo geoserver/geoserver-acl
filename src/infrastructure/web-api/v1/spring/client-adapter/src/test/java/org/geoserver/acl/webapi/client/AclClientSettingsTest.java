@@ -26,6 +26,41 @@ class AclClientSettingsTest {
         assertThat(settings.responseTimeout()).isEqualTo(Duration.ofSeconds(30));
         assertThat(settings.idleTimeout()).isEqualTo(Duration.ofSeconds(30));
         assertThat(settings.timeToLive()).isEqualTo(Duration.ofMinutes(1));
+        assertThat(settings.trustAllCertificates()).isFalse();
+    }
+
+    // deployment templates set a variable to an empty value when the user gives none
+    @Test
+    void testBlankValues() {
+        MockEnvironment environment = new MockEnvironment()
+                .withProperty("geoserver.acl.client.format", "")
+                .withProperty("geoserver.acl.client.max-connections", " ")
+                .withProperty("geoserver.acl.client.connect-timeout", "")
+                .withProperty("geoserver.acl.client.pool-timeout", "")
+                .withProperty("geoserver.acl.client.response-timeout", "")
+                .withProperty("geoserver.acl.client.idle-timeout", "")
+                .withProperty("geoserver.acl.client.time-to-live", "")
+                .withProperty("geoserver.acl.client.trust-all-certificates", "");
+
+        assertThat(AclClientSettings.from(environment)).isEqualTo(AclClientSettings.defaults());
+    }
+
+    @Test
+    void testTrustAllCertificates() {
+        MockEnvironment environment =
+                new MockEnvironment().withProperty("geoserver.acl.client.trust-all-certificates", " TRUE ");
+
+        assertThat(AclClientSettings.from(environment).trustAllCertificates()).isTrue();
+    }
+
+    @Test
+    void testInvalidTrustAll() {
+        MockEnvironment environment =
+                new MockEnvironment().withProperty("geoserver.acl.client.trust-all-certificates", "yes");
+
+        assertThatThrownBy(() -> AclClientSettings.from(environment))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("geoserver.acl.client.trust-all-certificates");
     }
 
     @Test

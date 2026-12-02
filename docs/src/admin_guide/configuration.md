@@ -80,7 +80,8 @@ The plugin running inside GeoServer must be configured to talk to the ACL Servic
 ### HTTP Client
 
 The plugin reads these properties from the GeoServer environment: system properties, or environment variables such
-as `GEOSERVER_ACL_CLIENT_MAX_CONNECTIONS`. Durations are ISO-8601, such as `PT30S`.
+as `GEOSERVER_ACL_CLIENT_MAX_CONNECTIONS`. Durations are ISO-8601, such as `PT30S`. An empty value keeps the
+default.
 
 | Property | Default | Description |
 | :--- | :--- | :--- |
@@ -91,6 +92,7 @@ as `GEOSERVER_ACL_CLIENT_MAX_CONNECTIONS`. Durations are ISO-8601, such as `PT30
 | `geoserver.acl.client.response-timeout` | `PT30S` | Time to wait for a response. |
 | `geoserver.acl.client.idle-timeout` | `PT30S` | Time after which an unused connection closes. |
 | `geoserver.acl.client.time-to-live` | `PT1M` | Time after which a connection closes once its call ends. New ACL instances receive calls as the connections are replaced. |
+| `geoserver.acl.client.trust-all-certificates` | `false` | If `true`, the plugin accepts any certificate from an HTTPS ACL service, and skips the check of its host name. Keep `false` outside tests. To trust a private certificate authority, add it to the trust store of the JVM, set with `-Djavax.net.ssl.trustStore`. |
 
 Requests that only read, authorization requests included, are retried once after a network failure, such as a
 connection closed by the service, or after a 429 or 503 answer. Rule changes are never retried.

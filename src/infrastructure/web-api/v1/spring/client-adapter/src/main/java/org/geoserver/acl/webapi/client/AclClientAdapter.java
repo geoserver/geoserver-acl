@@ -4,6 +4,8 @@
  */
 package org.geoserver.acl.webapi.client;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.security.KeyManagementException;
 import java.security.KeyStoreException;
 import java.security.NoSuchAlgorithmException;
@@ -17,6 +19,7 @@ import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManager;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
 import org.apache.hc.client5.http.ssl.DefaultClientTlsStrategy;
 import org.apache.hc.client5.http.ssl.NoopHostnameVerifier;
+import org.apache.hc.client5.http.ssl.TlsSocketStrategy;
 import org.apache.hc.core5.ssl.SSLContexts;
 import org.apache.hc.core5.ssl.TrustStrategy;
 import org.apache.hc.core5.util.TimeValue;
@@ -65,16 +68,18 @@ import tools.jackson.dataformat.smile.SmileMapper;
  * }
  * </pre>
  */
-public class AclClientAdapter {
+public class AclClientAdapter implements AutoCloseable {
 
     private final AclClientSettings settings;
+
+    private final CloseableHttpClient httpClient;
 
     private final ApiClient apiClient;
 
     /**
      * Creates a new ACL client with default configuration.
      * <p>
-     * The client is configured with HTTPS support and accepts all SSL certificates.
+     * The client checks the certificate of an HTTPS service against the trust store of the JVM.
      * Use {@link #setBasePath(String)} to configure the API endpoint URL.
      * </p>
      */
@@ -85,6 +90,7 @@ public class AclClientAdapter {
     /** Creates a new ACL client with the given transport settings. */
     public AclClientAdapter(AclClientSettings settings) {
         this.settings = settings;
+        this.httpClient = httpClient();
         RestClient restClient = createRestClient();
         this.apiClient = new ResponseFormatApiClient(restClient, settings.format());
     }
@@ -111,6 +117,19 @@ public class AclClientAdapter {
 
     public AuthorizationService createAuthorizationService() {
         return new AuthorizationServiceClientAdaptor(new AuthorizationApi(apiClient));
+    }
+
+    /**
+     * Closes the connections to the ACL service, and the thread closing the idle ones. Spring closes a client bean
+     * with its application context.
+     */
+    @Override
+    public void close() {
+        try {
+            httpClient.close();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /**
@@ -201,7 +220,7 @@ public class AclClientAdapter {
 
     private HttpComponentsClientHttpRequestFactory requestFactory() {
         HttpComponentsClientHttpRequestFactory requestFactory = new HttpComponentsClientHttpRequestFactory();
-        requestFactory.setHttpClient(httpClient());
+        requestFactory.setHttpClient(httpClient);
         return requestFactory;
     }
 
@@ -230,14 +249,25 @@ public class AclClientAdapter {
                 .setTimeToLive(TimeValue.of(settings.timeToLive()))
                 .build();
         return PoolingHttpClientConnectionManagerBuilder.create()
-                .setTlsSocketStrategy(trustAllTlsStrategy())
+                .setTlsSocketStrategy(tlsStrategy())
                 .setMaxConnTotal(settings.maxConnections())
                 .setMaxConnPerRoute(settings.maxConnections())
                 .setDefaultConnectionConfig(connectionConfig)
                 .build();
     }
 
-    private static DefaultClientTlsStrategy trustAllTlsStrategy() {
+    /**
+     * Checks the certificate and the host name of an HTTPS service, as configured for the JVM: its trust store, its
+     * protocols and its cipher suites. The settings may trust all certificates instead.
+     */
+    private TlsSocketStrategy tlsStrategy() {
+        if (settings.trustAllCertificates()) {
+            return trustAllTlsStrategy();
+        }
+        return DefaultClientTlsStrategy.createSystemDefault();
+    }
+
+    private static TlsSocketStrategy trustAllTlsStrategy() {
         TrustStrategy acceptingTrustStrategy = (X509Certificate[] chain, String authType) -> true;
         SSLContext sslContext;
         try {

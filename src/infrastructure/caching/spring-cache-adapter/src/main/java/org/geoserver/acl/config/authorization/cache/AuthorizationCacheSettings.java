@@ -9,11 +9,12 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.env.PropertyResolver;
+import org.springframework.util.StringUtils;
 import org.springframework.util.unit.DataSize;
 
 /**
  * The settings of the authorization caches, read from the {@code geoserver.acl.client.cache.*} properties. An
- * invalid value fails with a message naming its property.
+ * invalid value fails with a message naming its property, and an empty value keeps the default.
  *
  * @param ttl expire after write, from {@code ttl}: a duration such as {@code PT30S} (the default), or {@code none}
  *     for {@code null}. {@code PT0S} caches nothing.
@@ -64,7 +65,7 @@ public record AuthorizationCacheSettings(
         int heapPercent = heapPercent(resolver);
         Long maxWeight = maxWeight(resolver);
         long maxEntries = maxEntries(resolver);
-        String executor = resolver.getProperty(EXECUTOR, DEFAULT_EXECUTOR);
+        String executor = executor(resolver);
         int poolSize = poolSize(resolver);
         Duration waitTimeout = waitTimeout(resolver);
         return new AuthorizationCacheSettings(
@@ -112,7 +113,7 @@ public record AuthorizationCacheSettings(
             @Nullable Duration defaultValue,
             Predicate<Duration> valid,
             String expected) {
-        String value = resolver.getProperty(property);
+        String value = value(resolver, property);
         if (value != null && NONE.equalsIgnoreCase(value.trim())) {
             return null;
         }
@@ -140,6 +141,11 @@ public record AuthorizationCacheSettings(
         return read(resolver, MAX_ENTRIES, DEFAULT_MAX_ENTRIES, Long::valueOf, count -> count >= 0, expected);
     }
 
+    private static String executor(PropertyResolver resolver) {
+        String value = value(resolver, EXECUTOR);
+        return value == null ? DEFAULT_EXECUTOR : value.trim();
+    }
+
     private static int poolSize(PropertyResolver resolver) {
         String expected = "a number of threads above zero";
         int defaultSize = LoadExecutors.defaultPoolSize();
@@ -153,7 +159,7 @@ public record AuthorizationCacheSettings(
             Function<String, T> parser,
             Predicate<T> valid,
             String expected) {
-        String value = resolver.getProperty(property);
+        String value = value(resolver, property);
         if (value == null) {
             return defaultValue;
         }
@@ -162,6 +168,15 @@ public record AuthorizationCacheSettings(
             throw invalid(property, value, expected);
         }
         return parsed;
+    }
+
+    /**
+     * The value of the property, or null when it is missing or blank. Deployment templates often set a variable to an
+     * empty value when the user gives none.
+     */
+    private static @Nullable String value(PropertyResolver resolver, String property) {
+        String value = resolver.getProperty(property);
+        return StringUtils.hasText(value) ? value : null;
     }
 
     private static <T> T parse(String property, String value, Function<String, T> parser, String expected) {
