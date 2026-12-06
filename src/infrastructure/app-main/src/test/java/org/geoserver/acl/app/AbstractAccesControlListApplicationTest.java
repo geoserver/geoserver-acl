@@ -6,26 +6,26 @@ package org.geoserver.acl.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.net.http.HttpClient;
 import java.util.List;
 import org.geoserver.acl.webapi.v1.model.GrantType;
 import org.geoserver.acl.webapi.v1.model.Rule;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
-import org.springframework.http.HttpEntity;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.ClientHttpRequestFactory;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.client.EntityExchangeResult;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
-@AutoConfigureTestRestTemplate
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 abstract class AbstractAccesControlListApplicationTest {
 
@@ -43,16 +43,25 @@ abstract class AbstractAccesControlListApplicationTest {
         registry.add("geoserver.acl.security.internal.users.testuser.password", () -> "changeme");
     }
 
-    @Autowired
-    TestRestTemplate baseClient;
+    @LocalServerPort
+    protected int port;
 
     // client to be used, may have login credentials
-    TestRestTemplate client;
+    RestTestClient client;
 
     @BeforeEach
     void setup() {
-        // Configure client to not follow redirects so we can test redirect responses
-        client = baseClient.withRedirects(org.springframework.boot.http.client.HttpRedirects.DONT_FOLLOW);
+        client = RestTestClient.bindToServer(withoutRedirects())
+                .baseUrl("http://localhost:" + port + "/acl")
+                .build();
+    }
+
+    // the tests check the redirect responses themselves
+    private static ClientHttpRequestFactory withoutRedirects() {
+        HttpClient httpClient = HttpClient.newBuilder()
+                .followRedirects(HttpClient.Redirect.NEVER)
+                .build();
+        return new JdkClientHttpRequestFactory(httpClient);
     }
 
     @Test
@@ -107,7 +116,9 @@ abstract class AbstractAccesControlListApplicationTest {
     }
 
     protected void login(String user, String pwd) {
-        client = client.withBasicAuth(user, pwd);
+        client = client.mutate()
+                .defaultHeaders(headers -> headers.setBasicAuth(user, pwd))
+                .build();
     }
 
     protected <T> ResponseEntity<T> get(String path, Class<T> responseType) {
@@ -118,9 +129,12 @@ abstract class AbstractAccesControlListApplicationTest {
         if (headers.getAccept().isEmpty()) {
             headers.setAccept(List.of(MediaType.APPLICATION_JSON));
         }
-        HttpEntity<String> entity = new HttpEntity<>(headers);
-
-        return client.exchange(path, HttpMethod.GET, entity, responseType);
+        EntityExchangeResult<T> result = client.get()
+                .uri(path)
+                .headers(requestHeaders -> requestHeaders.addAll(headers))
+                .exchange()
+                .returnResult(responseType);
+        return toResponseEntity(result);
     }
 
     private ResponseEntity<Rule> createRule(String json) {
@@ -130,11 +144,19 @@ abstract class AbstractAccesControlListApplicationTest {
     protected <T> ResponseEntity<T> post(
             String path, String requestBodyJson, Class<T> responseType, Object... urlVariables) {
 
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        headers.setAccept(List.of(MediaType.APPLICATION_JSON));
-        HttpEntity<String> entity = new HttpEntity<>(requestBodyJson, headers);
+        EntityExchangeResult<T> result = client.post()
+                .uri(path, urlVariables)
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.APPLICATION_JSON)
+                .body(requestBodyJson)
+                .exchange()
+                .returnResult(responseType);
+        return toResponseEntity(result);
+    }
 
-        return client.postForEntity(path, entity, responseType, urlVariables);
+    private static <T> ResponseEntity<T> toResponseEntity(EntityExchangeResult<T> result) {
+        return ResponseEntity.status(result.getStatus())
+                .headers(result.getResponseHeaders())
+                .body(result.getResponseBody());
     }
 }

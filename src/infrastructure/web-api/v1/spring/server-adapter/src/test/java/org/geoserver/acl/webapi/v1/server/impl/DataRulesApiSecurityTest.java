@@ -4,7 +4,7 @@
  */
 package org.geoserver.acl.webapi.v1.server.impl;
 
-import static org.assertj.core.api.Assertions.fail;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anySet;
@@ -199,7 +199,7 @@ class DataRulesApiSecurityTest {
     }
 
     private void assertAdminRulesApiReadOnlyAllowed() {
-        try {
+        assertDoesNotThrow(() -> {
             adminRulesApi.adminRuleExistsById("1");
             adminRulesApi.countAdminRules(new AdminRuleFilter());
             adminRulesApi.countAllAdminRules();
@@ -208,9 +208,7 @@ class DataRulesApiSecurityTest {
             adminRulesApi.findFirstAdminRule(new AdminRuleFilter());
             adminRulesApi.findOneAdminRuleByPriority(1L);
             adminRulesApi.getAdminRuleById("1");
-        } catch (Exception e) {
-            fail("No exception expected: " + e.getMessage());
-        }
+        });
     }
 
     @Test
@@ -232,15 +230,13 @@ class DataRulesApiSecurityTest {
     void adminRulesApiAdminUser() {
         assertAdminRulesApiReadOnlyAllowed();
 
-        try {
+        assertDoesNotThrow(() -> {
             adminRulesApi.createAdminRule(new AdminRule(), InsertPosition.FIXED);
             adminRulesApi.deleteAdminRuleById("1");
             adminRulesApi.shiftAdminRulesByPriority(1L, 2L);
             adminRulesApi.swapAdminRules("1", "2");
             adminRulesApi.updateAdminRule("1", new AdminRule());
-        } catch (Exception e) {
-            fail("No exception expected: " + e.getMessage());
-        }
+        });
     }
 
     private void assertAccessDenied(Executable callee) {

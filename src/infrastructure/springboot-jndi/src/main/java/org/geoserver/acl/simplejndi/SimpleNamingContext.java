@@ -278,7 +278,7 @@ public class SimpleNamingContext implements Context {
         protected String extractSimpleName(final String contextRoot, String boundName) {
             int startIndex = contextRoot.length();
             int endIndex = boundName.indexOf('/', startIndex);
-            return endIndex != -1 ? boundName.substring(startIndex, endIndex) : boundName.substring(startIndex);
+            return endIndex == -1 ? boundName.substring(startIndex) : boundName.substring(startIndex, endIndex);
         }
 
         protected abstract T createObject(String simpleName, Object obj);

@@ -53,14 +53,14 @@ public record AclClientSettings(
     }
 
     private static final String PREFIX = "geoserver.acl.client.";
-    static final String FORMAT = PREFIX + "format";
-    static final String MAX_CONNECTIONS = PREFIX + "max-connections";
-    static final String CONNECT_TIMEOUT = PREFIX + "connect-timeout";
-    static final String POOL_TIMEOUT = PREFIX + "pool-timeout";
-    static final String RESPONSE_TIMEOUT = PREFIX + "response-timeout";
-    static final String IDLE_TIMEOUT = PREFIX + "idle-timeout";
-    static final String TIME_TO_LIVE = PREFIX + "time-to-live";
-    static final String TRUST_ALL_CERTIFICATES = PREFIX + "trust-all-certificates";
+    static final String FORMAT_PROPERTY = PREFIX + "format";
+    static final String MAX_CONNECTIONS_PROPERTY = PREFIX + "max-connections";
+    static final String CONNECT_TIMEOUT_PROPERTY = PREFIX + "connect-timeout";
+    static final String POOL_TIMEOUT_PROPERTY = PREFIX + "pool-timeout";
+    static final String RESPONSE_TIMEOUT_PROPERTY = PREFIX + "response-timeout";
+    static final String IDLE_TIMEOUT_PROPERTY = PREFIX + "idle-timeout";
+    static final String TIME_TO_LIVE_PROPERTY = PREFIX + "time-to-live";
+    static final String TRUST_ALL_CERTIFICATES_PROPERTY = PREFIX + "trust-all-certificates";
 
     public static AclClientSettings defaults() {
         return new AclClientSettings(
@@ -79,28 +79,28 @@ public record AclClientSettings(
         return new AclClientSettings(
                 format(resolver, defaults.format()),
                 maxConnections(resolver, defaults.maxConnections()),
-                duration(resolver, CONNECT_TIMEOUT, defaults.connectTimeout()),
-                duration(resolver, POOL_TIMEOUT, defaults.poolTimeout()),
-                duration(resolver, RESPONSE_TIMEOUT, defaults.responseTimeout()),
-                duration(resolver, IDLE_TIMEOUT, defaults.idleTimeout()),
-                duration(resolver, TIME_TO_LIVE, defaults.timeToLive()),
+                duration(resolver, CONNECT_TIMEOUT_PROPERTY, defaults.connectTimeout()),
+                duration(resolver, POOL_TIMEOUT_PROPERTY, defaults.poolTimeout()),
+                duration(resolver, RESPONSE_TIMEOUT_PROPERTY, defaults.responseTimeout()),
+                duration(resolver, IDLE_TIMEOUT_PROPERTY, defaults.idleTimeout()),
+                duration(resolver, TIME_TO_LIVE_PROPERTY, defaults.timeToLive()),
                 trustAllCertificates(resolver, defaults.trustAllCertificates()));
     }
 
     private static ResponseFormat format(PropertyResolver resolver, ResponseFormat defaultValue) {
-        String value = value(resolver, FORMAT);
+        String value = value(resolver, FORMAT_PROPERTY);
         if (value == null) {
             return defaultValue;
         }
         try {
             return ResponseFormat.valueOf(value.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw invalid(FORMAT, value, "smile or json");
+            throw invalid(FORMAT_PROPERTY, value, "smile or json");
         }
     }
 
     private static int maxConnections(PropertyResolver resolver, int defaultValue) {
-        String value = value(resolver, MAX_CONNECTIONS);
+        String value = value(resolver, MAX_CONNECTIONS_PROPERTY);
         if (value == null) {
             return defaultValue;
         }
@@ -109,10 +109,10 @@ public record AclClientSettings(
         try {
             connections = Integer.parseInt(value.trim());
         } catch (NumberFormatException e) {
-            throw invalid(MAX_CONNECTIONS, value, expected);
+            throw invalid(MAX_CONNECTIONS_PROPERTY, value, expected);
         }
         if (connections < 1) {
-            throw invalid(MAX_CONNECTIONS, value, expected);
+            throw invalid(MAX_CONNECTIONS_PROPERTY, value, expected);
         }
         return connections;
     }
@@ -136,14 +136,14 @@ public record AclClientSettings(
     }
 
     private static boolean trustAllCertificates(PropertyResolver resolver, boolean defaultValue) {
-        String value = value(resolver, TRUST_ALL_CERTIFICATES);
+        String value = value(resolver, TRUST_ALL_CERTIFICATES_PROPERTY);
         if (value == null) {
             return defaultValue;
         }
         return switch (value.trim().toLowerCase(Locale.ROOT)) {
             case "true" -> true;
             case "false" -> false;
-            default -> throw invalid(TRUST_ALL_CERTIFICATES, value, "true or false");
+            default -> throw invalid(TRUST_ALL_CERTIFICATES_PROPERTY, value, "true or false");
         };
     }
 

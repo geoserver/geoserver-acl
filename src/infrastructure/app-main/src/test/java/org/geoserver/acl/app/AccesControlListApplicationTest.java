@@ -40,14 +40,11 @@ import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
-import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.tomcat.TomcatWebServer;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.cache.CacheManager;
 import org.springframework.context.ApplicationContext;
-import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -68,9 +65,6 @@ class AccesControlListApplicationTest extends AbstractAccesControlListApplicatio
 
     @Autowired
     private CacheManager cacheManager;
-
-    @LocalServerPort
-    private int port;
 
     @Test
     void rootRedirectsToSwaggerUI() {
@@ -216,12 +210,13 @@ class AccesControlListApplicationTest extends AbstractAccesControlListApplicatio
 
         String area = "SRID=4326;MULTIPOLYGON (((" + circle(300) + ")))";
         String limits = "{\"allowedArea\": {\"wkt\": \"" + area + "\"}}";
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        HttpEntity<String> request = new HttpEntity<>(limits, headers);
-        ResponseEntity<Void> updated =
-                client.exchange("/api/rules/id/{id}/limits", HttpMethod.PUT, request, Void.class, ruleId);
-        assertThat(updated.getStatusCode().is2xxSuccessful()).isTrue();
+        client.put()
+                .uri("/api/rules/id/{id}/limits", ruleId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(limits)
+                .exchange()
+                .expectStatus()
+                .is2xxSuccessful();
         return ruleId;
     }
 

@@ -50,8 +50,8 @@ import org.springframework.context.annotation.Import;
 @Slf4j(topic = "org.geoserver.acl.autoconfigure.messaging.bus")
 public class AclSpringCloudBusAutoConfiguration {
 
-    private RabbitProperties rabbitProperties;
-    private BusProperties busProperties;
+    private final RabbitProperties rabbitProperties;
+    private final BusProperties busProperties;
 
     AclSpringCloudBusAutoConfiguration(RabbitProperties rabbitProperties, BusProperties busProperties) {
         this.rabbitProperties = rabbitProperties;

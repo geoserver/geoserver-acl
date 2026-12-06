@@ -93,6 +93,6 @@ final class GrantWeigher implements Weigher<AccessRequest, CachedGrant> {
         if (string == null) {
             return 0;
         }
-        return STRING_BYTES + string.length();
+        return (long) STRING_BYTES + string.length();
     }
 }

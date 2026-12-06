@@ -117,6 +117,10 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
     <sonar.organization>geoserver</sonar.organization>
+    <!-- Lombok's @NonNull is not redundant in @NullMarked packages: it throws on null arguments at runtime -->
+    <sonar.issue.ignore.multicriteria>lombokNonNull</sonar.issue.ignore.multicriteria>
+    <sonar.issue.ignore.multicriteria.lombokNonNull.ruleKey>java:S6665</sonar.issue.ignore.multicriteria.lombokNonNull.ruleKey>
+    <sonar.issue.ignore.multicriteria.lombokNonNull.resourceKey>**/*.java</sonar.issue.ignore.multicriteria.lombokNonNull.resourceKey>
   </properties>
   <dependencyManagement>
     <dependencies>

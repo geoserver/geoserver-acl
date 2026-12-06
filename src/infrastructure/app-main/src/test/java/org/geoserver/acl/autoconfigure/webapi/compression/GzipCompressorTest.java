@@ -85,7 +85,7 @@ class GzipCompressorTest {
         byte[] gzipped = compressor.gzip(data, data.length);
 
         assertThat(gunzip(gzipped)).isEqualTo(data);
-        assertThat(gzipped.length).isLessThan(data.length);
+        assertThat(gzipped).hasSizeLessThan(data.length);
     }
 
     static byte[] json(int size) {

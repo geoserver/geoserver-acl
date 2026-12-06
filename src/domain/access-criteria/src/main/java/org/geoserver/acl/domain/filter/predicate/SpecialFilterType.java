@@ -31,7 +31,7 @@ public enum SpecialFilterType {
      */
     DEFAULT(FilterType.DEFAULT);
 
-    private FilterType relatedType;
+    private final FilterType relatedType;
 
     private SpecialFilterType(FilterType relatedType) {
         this.relatedType = relatedType;

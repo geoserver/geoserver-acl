@@ -18,7 +18,7 @@ import org.geolatte.geom.PositionSequence;
 /**
  * Computes a {@link GeometryId}. The structure goes into the hash before the ordinates: the type of each part, the
  * number of parts, rings and positions. Two geometries with the same coordinates split another way get different
- * ids. Use one instance per geometry, because {@link MessageDigest} is not thread-safe.
+ * ids. Each call to {@link #hash(Geometry)} uses a new instance, because {@link MessageDigest} is not thread-safe.
  */
 final class GeometryHasher implements LLAPositionVisitor {
 
@@ -32,13 +32,21 @@ final class GeometryHasher implements LLAPositionVisitor {
 
     private static final int BUFFER_BYTES = 4096;
 
+    // never shared: an instance hashes a single geometry
+    @SuppressWarnings("java:S9428")
     private final MessageDigest digest = newSha256();
 
     private final ByteBuffer buffer = ByteBuffer.allocate(BUFFER_BYTES);
 
     private final List<Long> offGridOrdinates = new ArrayList<>();
 
-    GeometryId hash(Geometry<?> geometry) {
+    private GeometryHasher() {}
+
+    static GeometryId hash(Geometry<?> geometry) {
+        return new GeometryHasher().hashOnce(geometry);
+    }
+
+    private GeometryId hashOnce(Geometry<?> geometry) {
         putInt(geometry.getSRID());
         putInt(geometry.getCoordinateDimension());
         walk(geometry);
