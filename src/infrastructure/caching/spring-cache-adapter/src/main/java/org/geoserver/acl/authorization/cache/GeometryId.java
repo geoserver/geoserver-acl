@@ -21,6 +21,6 @@ public record GeometryId(long high, long low) {
 
     /** Hashes the geometry without encoding it or copying its coordinates. */
     public static GeometryId of(Geometry<?> geometry) {
-        return new GeometryHasher().hash(geometry);
+        return GeometryHasher.hash(geometry);
     }
 }

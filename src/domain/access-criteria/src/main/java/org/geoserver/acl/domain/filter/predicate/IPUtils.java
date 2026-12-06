@@ -61,11 +61,11 @@ class IPUtils {
 
     private static final String SLASH_FORMAT = "/(\\d{1,3})";
 
-    private static final Pattern[] ipAddressPatterns = new Pattern[] {
+    private static final Pattern[] ipAddressPatterns = {
         Pattern.compile(IPV4_ADDRESS), Pattern.compile(IPV6_STANDARD_ADDRESS), Pattern.compile(IPV6_COMPRESSED_ADDRESS)
     };
 
-    private static final Pattern[] cidrPatterns = new Pattern[] {
+    private static final Pattern[] cidrPatterns = {
         Pattern.compile(IPV4_ADDRESS + SLASH_FORMAT),
         Pattern.compile(IPV6_STANDARD_ADDRESS + SLASH_FORMAT),
         Pattern.compile(IPV6_COMPRESSED_ADDRESS + SLASH_FORMAT)

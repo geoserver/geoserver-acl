@@ -32,7 +32,7 @@ import org.jspecify.annotations.Nullable;
 public class AccessSummary {
 
     /** Immutable mapping of workspace name to summary */
-    private Map<String, WorkspaceAccessSummary> workspaceSummaries;
+    private final Map<String, WorkspaceAccessSummary> workspaceSummaries;
 
     private static final WorkspaceAccessSummary HIDE_ALL = WorkspaceAccessSummary.builder()
             .workspace("*")

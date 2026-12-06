@@ -12,7 +12,7 @@ import org.slf4j.LoggerFactory;
 public interface GzipCompressor {
 
     /** The fastest level. With libdeflate, its output is 2.5% larger than zlib's level 6 on JSON responses. */
-    int LEVEL = 1;
+    int COMPRESSION_LEVEL = 1;
 
     /**
      * @return the first {@code length} bytes of {@code data}, compressed as a gzip member
@@ -24,7 +24,7 @@ public interface GzipCompressor {
      * platform, or with a read-only temporary directory.
      */
     static GzipCompressor create() {
-        return create(() -> new LibdeflateGzipCompressor(LEVEL));
+        return create(() -> new LibdeflateGzipCompressor(COMPRESSION_LEVEL));
     }
 
     /**
@@ -39,7 +39,7 @@ public interface GzipCompressor {
         } catch (LinkageError e) {
             Logger log = LoggerFactory.getLogger(GzipCompressor.class);
             log.warn("libdeflate is not available, compressing responses with the JDK's gzip: {}", e.toString());
-            return new JdkGzipCompressor(LEVEL);
+            return new JdkGzipCompressor(COMPRESSION_LEVEL);
         }
     }
 }

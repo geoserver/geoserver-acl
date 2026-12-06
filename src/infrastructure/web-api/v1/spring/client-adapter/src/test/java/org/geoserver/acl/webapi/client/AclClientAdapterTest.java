@@ -130,8 +130,7 @@ class AclClientAdapterTest {
                 calls.add(callers.submit(() -> authorization.getAccessInfo(request())));
             }
             await().atMost(Duration.ofSeconds(10)).until(() -> service.inFlight() == 50);
-            Thread.sleep(300);
-            assertThat(service.inFlight()).isEqualTo(50);
+            await().during(Duration.ofMillis(300)).atMost(Duration.ofSeconds(2)).until(() -> service.inFlight() == 50);
             service.release();
             for (Future<AccessInfo> call : calls) {
                 assertThat(call.get(10, TimeUnit.SECONDS).grant()).isEqualTo(GrantType.ALLOW);
@@ -159,7 +158,7 @@ class AclClientAdapterTest {
         AuthorizationService authorization = client(settings).createAuthorizationService();
 
         authorization.getAccessInfo(request());
-        Thread.sleep(3000);
+        pause(Duration.ofSeconds(3));
         authorization.getAccessInfo(request());
 
         assertThat(service.connections()).isEqualTo(2);
@@ -172,7 +171,7 @@ class AclClientAdapterTest {
         AuthorizationService authorization = client(settings).createAuthorizationService();
 
         authorization.getAccessInfo(request());
-        Thread.sleep(1500);
+        pause(Duration.ofMillis(1500));
         authorization.getAccessInfo(request());
 
         assertThat(service.connections()).isEqualTo(2);
@@ -190,9 +189,9 @@ class AclClientAdapterTest {
             Future<AccessInfo> held = caller.submit(() -> authorization.getAccessInfo(request()));
             await().atMost(Duration.ofSeconds(5)).until(() -> service.inFlight() == 1);
 
+            AccessRequest request = request();
             long start = System.nanoTime();
-            assertThatThrownBy(() -> authorization.getAccessInfo(request()))
-                    .isInstanceOf(ResourceAccessException.class);
+            assertThatThrownBy(() -> authorization.getAccessInfo(request)).isInstanceOf(ResourceAccessException.class);
             assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(5));
 
             service.release();
@@ -209,8 +208,9 @@ class AclClientAdapterTest {
         AclClientSettings settings = AclClientSettings.defaults().withResponseTimeout(Duration.ofMillis(500));
         AuthorizationService authorization = client(settings).createAuthorizationService();
 
+        AccessRequest request = request();
         long start = System.nanoTime();
-        assertThatThrownBy(() -> authorization.getAccessInfo(request())).isInstanceOf(ResourceAccessException.class);
+        assertThatThrownBy(() -> authorization.getAccessInfo(request)).isInstanceOf(ResourceAccessException.class);
         assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(5));
     }
 
@@ -233,8 +233,9 @@ class AclClientAdapterTest {
         try (DroppingService dropping = new DroppingService()) {
             AclClientAdapter client = new AclClientAdapter().setBasePath(dropping.basePath());
             RuleRepository rules = client.createRuleRepository();
+            Rule rule = Rule.allow();
 
-            assertThatThrownBy(() -> rules.create(Rule.allow(), InsertPosition.FIXED))
+            assertThatThrownBy(() -> rules.create(rule, InsertPosition.FIXED))
                     .isInstanceOf(ResourceAccessException.class);
             assertThat(dropping.connections()).isEqualTo(1);
         }
@@ -284,8 +285,9 @@ class AclClientAdapterTest {
         try (DroppingService dropping = new DroppingService()) {
             AclClientAdapter client = new AclClientAdapter().setBasePath(dropping.basePath());
             RuleRepository rules = client.createRuleRepository();
+            Rule rule = Rule.allow().withId("r1");
 
-            assertThatThrownBy(() -> rules.save(Rule.allow().withId("r1"))).isInstanceOf(ResourceAccessException.class);
+            assertThatThrownBy(() -> rules.save(rule)).isInstanceOf(ResourceAccessException.class);
             assertThat(dropping.connections()).isEqualTo(1);
         }
     }
@@ -309,8 +311,9 @@ class AclClientAdapterTest {
         authorization.getAccessInfo(request());
 
         client.close();
+        AccessRequest request = request();
 
-        assertThatThrownBy(() -> authorization.getAccessInfo(request())).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> authorization.getAccessInfo(request)).isInstanceOf(IllegalStateException.class);
     }
 
     // the trust store of the JVM does not hold a self-signed certificate
@@ -320,8 +323,9 @@ class AclClientAdapterTest {
         service = FakeAclService.startTls(selfSigned(directory));
         service.answer(JSON, utf8(ALLOW));
         AuthorizationService authorization = client().createAuthorizationService();
+        AccessRequest request = request();
 
-        assertThatThrownBy(() -> authorization.getAccessInfo(request()))
+        assertThatThrownBy(() -> authorization.getAccessInfo(request))
                 .isInstanceOf(ResourceAccessException.class)
                 .hasCauseInstanceOf(SSLHandshakeException.class);
     }
@@ -348,6 +352,11 @@ class AclClientAdapterTest {
 
     private static AccessRequest request() {
         return AccessRequest.builder().user("john").roles("ROLE_USER").build();
+    }
+
+    /** Lets the time pass, for the client to close a connection that stayed idle or lived too long. */
+    private static void pause(Duration duration) {
+        await().pollDelay(duration).atMost(duration.plusSeconds(1)).until(() -> true);
     }
 
     private static byte[] smile(Map<String, Object> value) {

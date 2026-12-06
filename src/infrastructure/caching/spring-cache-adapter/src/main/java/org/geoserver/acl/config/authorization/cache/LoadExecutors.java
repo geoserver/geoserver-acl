@@ -70,8 +70,8 @@ final class LoadExecutors {
             case "auto":
                 return automaticExecutor(poolSize, waitTimeout);
             default:
-                throw new IllegalArgumentException("unknown " + AuthorizationCacheSettings.EXECUTOR + " value '" + mode
-                        + "': expected auto, virtual, or pool");
+                throw new IllegalArgumentException("unknown " + AuthorizationCacheSettings.EXECUTOR_PROPERTY
+                        + " value '" + mode + "': expected auto, virtual, or pool");
         }
     }
 
@@ -85,7 +85,7 @@ final class LoadExecutors {
     private static ExecutorService requireVirtualThreadExecutor() {
         ExecutorService virtualThreads = tryVirtualThreadExecutor();
         if (virtualThreads == null) {
-            throw new IllegalStateException(AuthorizationCacheSettings.EXECUTOR
+            throw new IllegalStateException(AuthorizationCacheSettings.EXECUTOR_PROPERTY
                     + "=virtual requested, but this runtime does not provide virtual threads");
         }
         return virtualThreads;
@@ -109,7 +109,8 @@ final class LoadExecutors {
 
     private static ExecutorService platformPool(int poolSize, @Nullable Duration waitTimeout) {
         if (poolSize <= 0) {
-            throw new IllegalArgumentException(AuthorizationCacheSettings.POOL_SIZE + " must be positive: " + poolSize);
+            throw new IllegalArgumentException(
+                    AuthorizationCacheSettings.POOL_SIZE_PROPERTY + " must be positive: " + poolSize);
         }
         LinkedBlockingQueue<Runnable> queue = queue(waitTimeout);
         ThreadPoolExecutor pool = new ThreadPoolExecutor(

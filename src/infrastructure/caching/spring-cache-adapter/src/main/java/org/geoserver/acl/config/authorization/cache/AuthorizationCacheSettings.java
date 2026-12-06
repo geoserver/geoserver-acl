@@ -43,14 +43,14 @@ public record AuthorizationCacheSettings(
         @Nullable Duration waitTimeout) {
 
     private static final String PREFIX = "geoserver.acl.client.cache.";
-    static final String TTL = PREFIX + "ttl";
-    static final String IDLE_EXPIRY = PREFIX + "idle-expiry";
-    static final String HEAP_PERCENT = PREFIX + "heap-percent";
-    static final String MAX_WEIGHT = PREFIX + "max-weight";
-    static final String MAX_ENTRIES = PREFIX + "max-entries";
-    static final String EXECUTOR = PREFIX + "executor";
-    static final String POOL_SIZE = PREFIX + "pool-size";
-    static final String WAIT_TIMEOUT = PREFIX + "wait-timeout";
+    static final String TTL_PROPERTY = PREFIX + "ttl";
+    static final String IDLE_EXPIRY_PROPERTY = PREFIX + "idle-expiry";
+    static final String HEAP_PERCENT_PROPERTY = PREFIX + "heap-percent";
+    static final String MAX_WEIGHT_PROPERTY = PREFIX + "max-weight";
+    static final String MAX_ENTRIES_PROPERTY = PREFIX + "max-entries";
+    static final String EXECUTOR_PROPERTY = PREFIX + "executor";
+    static final String POOL_SIZE_PROPERTY = PREFIX + "pool-size";
+    static final String WAIT_TIMEOUT_PROPERTY = PREFIX + "wait-timeout";
 
     private static final String NONE = "none";
     private static final Duration DEFAULT_TTL = Duration.ofSeconds(30);
@@ -60,8 +60,8 @@ public record AuthorizationCacheSettings(
     private static final Duration DEFAULT_WAIT_TIMEOUT = Duration.ofSeconds(10);
 
     public static AuthorizationCacheSettings from(PropertyResolver resolver) {
-        Duration ttl = expiry(resolver, TTL, DEFAULT_TTL);
-        Duration idleExpiry = expiry(resolver, IDLE_EXPIRY, null);
+        Duration ttl = expiry(resolver, TTL_PROPERTY, DEFAULT_TTL);
+        Duration idleExpiry = expiry(resolver, IDLE_EXPIRY_PROPERTY, null);
         int heapPercent = heapPercent(resolver);
         Long maxWeight = maxWeight(resolver);
         long maxEntries = maxEntries(resolver);
@@ -104,7 +104,7 @@ public record AuthorizationCacheSettings(
     private static @Nullable Duration waitTimeout(PropertyResolver resolver) {
         String expected = "a duration above zero such as PT10S, or none";
         Predicate<Duration> aboveZero = duration -> duration.compareTo(Duration.ZERO) > 0;
-        return duration(resolver, WAIT_TIMEOUT, DEFAULT_WAIT_TIMEOUT, aboveZero, expected);
+        return duration(resolver, WAIT_TIMEOUT_PROPERTY, DEFAULT_WAIT_TIMEOUT, aboveZero, expected);
     }
 
     private static @Nullable Duration duration(
@@ -124,7 +124,7 @@ public record AuthorizationCacheSettings(
         String expected = "a percentage from 1 to 100";
         return read(
                 resolver,
-                HEAP_PERCENT,
+                HEAP_PERCENT_PROPERTY,
                 DEFAULT_HEAP_PERCENT,
                 Integer::valueOf,
                 percent -> percent >= 1 && percent <= 100,
@@ -133,23 +133,23 @@ public record AuthorizationCacheSettings(
 
     private static @Nullable Long maxWeight(PropertyResolver resolver) {
         String expected = "a data size such as 512MB";
-        return read(resolver, MAX_WEIGHT, null, AuthorizationCacheSettings::bytes, size -> size > 0, expected);
+        return read(resolver, MAX_WEIGHT_PROPERTY, null, AuthorizationCacheSettings::bytes, size -> size > 0, expected);
     }
 
     private static long maxEntries(PropertyResolver resolver) {
         String expected = "a number of entries, zero or more";
-        return read(resolver, MAX_ENTRIES, DEFAULT_MAX_ENTRIES, Long::valueOf, count -> count >= 0, expected);
+        return read(resolver, MAX_ENTRIES_PROPERTY, DEFAULT_MAX_ENTRIES, Long::valueOf, count -> count >= 0, expected);
     }
 
     private static String executor(PropertyResolver resolver) {
-        String value = value(resolver, EXECUTOR);
+        String value = value(resolver, EXECUTOR_PROPERTY);
         return value == null ? DEFAULT_EXECUTOR : value.trim();
     }
 
     private static int poolSize(PropertyResolver resolver) {
         String expected = "a number of threads above zero";
         int defaultSize = LoadExecutors.defaultPoolSize();
-        return read(resolver, POOL_SIZE, defaultSize, Integer::valueOf, count -> count > 0, expected);
+        return read(resolver, POOL_SIZE_PROPERTY, defaultSize, Integer::valueOf, count -> count > 0, expected);
     }
 
     private static <T> T read(

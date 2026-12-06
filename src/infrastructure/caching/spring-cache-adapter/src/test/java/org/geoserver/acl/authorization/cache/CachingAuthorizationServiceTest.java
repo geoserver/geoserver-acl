@@ -29,7 +29,6 @@ import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Handler;
@@ -37,6 +36,7 @@ import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import java.util.stream.Stream;
+import org.awaitility.Awaitility;
 import org.geolatte.geom.Geometry;
 import org.geolatte.geom.codec.Wkt;
 import org.geoserver.acl.authorization.AccessInfo;
@@ -267,10 +267,14 @@ class CachingAuthorizationServiceTest {
             }
 
             @Override
-            public void flush() {}
+            public void flush() {
+                // the records are kept in memory, there is nothing to write
+            }
 
             @Override
-            public void close() {}
+            public void close() {
+                // nothing to release
+            }
         };
         Logger caffeine = Logger.getLogger("com.github.benmanes.caffeine.cache.LocalAsyncCache");
         caffeine.addHandler(handler);
@@ -707,14 +711,11 @@ class CachingAuthorizationServiceTest {
         assertThat(latch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
     }
 
-    private static void awaitWaiting(Thread thread) throws InterruptedException, TimeoutException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(TIMEOUT_SECONDS);
-        while (!isWaiting(thread)) {
-            if (System.nanoTime() > deadline) {
-                throw new TimeoutException(thread + " did not wait, state " + thread.getState());
-            }
-            Thread.sleep(1);
-        }
+    private static void awaitWaiting(Thread thread) {
+        Awaitility.await()
+                .atMost(Duration.ofSeconds(TIMEOUT_SECONDS))
+                .pollInterval(Duration.ofMillis(1))
+                .until(() -> isWaiting(thread));
     }
 
     private static boolean isWaiting(Thread thread) {

@@ -148,8 +148,9 @@ final class DecisionCache<K, V> {
 
     /**
      * Completes the loaded value, then its stored form. A failed load fails both with the same cancellation:
-     * Caffeine logs other failures.
+     * Caffeine logs other failures. An {@link Error} of the loader must fail them too: the callers would wait forever.
      */
+    @SuppressWarnings("java:S1181")
     private static <K, R, V> void complete(
             CompletableFuture<R> loaded,
             CompletableFuture<V> stored,
@@ -169,6 +170,7 @@ final class DecisionCache<K, V> {
         complete(stored, value, toStored);
     }
 
+    @SuppressWarnings("java:S1181") // an Error of the loader must fail the load, or the callers wait forever
     private static <K, V> void complete(CompletableFuture<V> load, K key, Function<K, V> loader) {
         try {
             load.complete(loader.apply(key));
@@ -252,6 +254,7 @@ final class DecisionCache<K, V> {
     }
 
     /** A failed load, completed as a cancellation, with the exception of the loader as its cause. */
+    @SuppressWarnings("java:S110") // Caffeine does not log a load failed with a cancellation
     private static final class FailedLoad extends CancellationException {
 
         private static final long serialVersionUID = 1L;

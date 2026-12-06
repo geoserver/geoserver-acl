@@ -16,7 +16,7 @@ import javax.naming.spi.InitialContextFactory;
  */
 public class SimpleNamingContextFactory implements InitialContextFactory {
 
-    private SimpleNamingContext initialContext = new SimpleNamingContext();
+    private final SimpleNamingContext initialContext = new SimpleNamingContext();
 
     @Override
     public Context getInitialContext(Hashtable<?, ?> environment) throws NamingException {

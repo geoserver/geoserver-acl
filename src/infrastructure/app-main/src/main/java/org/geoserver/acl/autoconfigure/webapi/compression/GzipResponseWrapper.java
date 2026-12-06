@@ -182,19 +182,6 @@ class GzipResponseWrapper extends HttpServletResponseWrapper {
         }
     }
 
-    private void write(byte[] bytes, int offset, int length) throws IOException {
-        if (mode == Mode.UNDECIDED) {
-            mode = chooseMode();
-        }
-        if (mode == Mode.BUFFERED) {
-            hold(bytes, offset, length);
-        } else if (mode == Mode.STREAMED) {
-            gzipStream.write(bytes, offset, length);
-        } else {
-            getResponse().getOutputStream().write(bytes, offset, length);
-        }
-    }
-
     private Mode chooseMode() {
         boolean notEncoded = getHeader(CONTENT_ENCODING) == null;
         boolean compressible = settings.isCompressible(getStatus()) && settings.isCompressible(getContentType());
@@ -217,7 +204,7 @@ class GzipResponseWrapper extends HttpServletResponseWrapper {
         mode = Mode.STREAMED;
         contentLength = null;
         addGzipHeaders();
-        gzipStream = new LeveledGzipOutputStream(getResponse().getOutputStream(), GzipCompressor.LEVEL);
+        gzipStream = new LeveledGzipOutputStream(getResponse().getOutputStream(), GzipCompressor.COMPRESSION_LEVEL);
         gzipStream.write(buffer.array(), 0, buffer.size());
         buffer = null;
     }
@@ -263,17 +250,26 @@ class GzipResponseWrapper extends HttpServletResponseWrapper {
         return outputStream;
     }
 
-    /** Writes into the body through {@link GzipResponseWrapper#write(byte[], int, int)}. */
+    /** Writes into the body: the first write chooses between buffering it and sending it as it is. */
     private class BodyStream extends ServletOutputStream {
 
         @Override
         public void write(int b) throws IOException {
-            GzipResponseWrapper.this.write(new byte[] {(byte) b}, 0, 1);
+            write(new byte[] {(byte) b}, 0, 1);
         }
 
         @Override
         public void write(byte[] bytes, int offset, int length) throws IOException {
-            GzipResponseWrapper.this.write(bytes, offset, length);
+            if (mode == Mode.UNDECIDED) {
+                mode = chooseMode();
+            }
+            if (mode == Mode.BUFFERED) {
+                hold(bytes, offset, length);
+            } else if (mode == Mode.STREAMED) {
+                gzipStream.write(bytes, offset, length);
+            } else {
+                getResponse().getOutputStream().write(bytes, offset, length);
+            }
         }
 
         @Override
