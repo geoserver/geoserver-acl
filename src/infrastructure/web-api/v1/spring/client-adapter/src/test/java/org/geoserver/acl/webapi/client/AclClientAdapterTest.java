@@ -152,7 +152,7 @@ class AclClientAdapterTest {
     }
 
     @Test
-    void testIdleConnectionClosed() throws InterruptedException {
+    void testIdleConnectionClosed() {
         service.answer(JSON, utf8(ALLOW));
         AclClientSettings settings = AclClientSettings.defaults().withIdleTimeout(Duration.ofSeconds(1));
         AuthorizationService authorization = client(settings).createAuthorizationService();
@@ -165,7 +165,7 @@ class AclClientAdapterTest {
     }
 
     @Test
-    void testExpiredConnectionReplaced() throws InterruptedException {
+    void testExpiredConnectionReplaced() {
         service.answer(JSON, utf8(ALLOW));
         AclClientSettings settings = AclClientSettings.defaults().withTimeToLive(Duration.ofSeconds(1));
         AuthorizationService authorization = client(settings).createAuthorizationService();

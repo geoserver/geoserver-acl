@@ -182,33 +182,6 @@ class GzipResponseWrapper extends HttpServletResponseWrapper {
         }
     }
 
-    private Mode chooseMode() {
-        boolean notEncoded = getHeader(CONTENT_ENCODING) == null;
-        boolean compressible = settings.isCompressible(getStatus()) && settings.isCompressible(getContentType());
-        if (notEncoded && compressible) {
-            buffer = new BodyBuffer();
-            return Mode.BUFFERED;
-        }
-        applyContentLength();
-        return Mode.DIRECT;
-    }
-
-    private void hold(byte[] bytes, int offset, int length) throws IOException {
-        buffer.write(bytes, offset, length);
-        if (buffer.size() > settings.bufferLimit()) {
-            startStreaming();
-        }
-    }
-
-    private void startStreaming() throws IOException {
-        mode = Mode.STREAMED;
-        contentLength = null;
-        addGzipHeaders();
-        gzipStream = new LeveledGzipOutputStream(getResponse().getOutputStream(), GzipCompressor.COMPRESSION_LEVEL);
-        gzipStream.write(buffer.array(), 0, buffer.size());
-        buffer = null;
-    }
-
     private void sendBuffered() throws IOException {
         HttpServletResponse response = (HttpServletResponse) getResponse();
         int size = buffer.size();
@@ -270,6 +243,33 @@ class GzipResponseWrapper extends HttpServletResponseWrapper {
             } else {
                 getResponse().getOutputStream().write(bytes, offset, length);
             }
+        }
+
+        private Mode chooseMode() {
+            boolean notEncoded = getHeader(CONTENT_ENCODING) == null;
+            boolean compressible = settings.isCompressible(getStatus()) && settings.isCompressible(getContentType());
+            if (notEncoded && compressible) {
+                buffer = new BodyBuffer();
+                return Mode.BUFFERED;
+            }
+            applyContentLength();
+            return Mode.DIRECT;
+        }
+
+        private void hold(byte[] bytes, int offset, int length) throws IOException {
+            buffer.write(bytes, offset, length);
+            if (buffer.size() > settings.bufferLimit()) {
+                startStreaming();
+            }
+        }
+
+        private void startStreaming() throws IOException {
+            mode = Mode.STREAMED;
+            contentLength = null;
+            addGzipHeaders();
+            gzipStream = new LeveledGzipOutputStream(getResponse().getOutputStream(), GzipCompressor.COMPRESSION_LEVEL);
+            gzipStream.write(buffer.array(), 0, buffer.size());
+            buffer = null;
         }
 
         @Override
