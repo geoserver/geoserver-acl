@@ -25,6 +25,7 @@ import org.geoserver.acl.authorization.AccessInfo;
 import org.geoserver.acl.authorization.AccessRequest;
 import org.geoserver.acl.authorization.AuthorizationService;
 import org.geoserver.acl.domain.rules.CatalogMode;
+import org.geoserver.acl.domain.rules.LayerDetails;
 import org.geoserver.acl.domain.rules.Rule;
 import org.geoserver.acl.domain.rules.RuleLimits;
 import org.geoserver.acl.domain.rules.SpatialFilterType;
@@ -195,6 +196,31 @@ public abstract class AuthorizationServiceGeomTest extends BaseAuthorizationServ
         org.locationtech.jts.geom.Geometry resultArea = JTS.to(accessInfo.clipArea());
         resultArea.normalize();
         assertTrue(testArea.equalsExact(resultArea, 10.0E-15));
+    }
+
+    // The layer details hold a CQL filter only: the CLIP type comes from the LIMIT rule
+    @Test
+    public void testClipLimitWithLayerDetails() {
+        Rule limit = insert(10, null, null, null, "s1", "r1", null, "w1", "l1", LIMIT);
+        setRuleLimits(limit, WKT_WGS84_1, CLIP, HIDE);
+
+        Rule allow = insert(11, null, null, null, "s1", "r1", null, "w1", "l1", ALLOW);
+        LayerDetails details = LayerDetails.builder().cqlFilterRead("a = 1").build();
+        ruleAdminService.setLayerDetails(allow.id(), details);
+
+        AccessRequest request = createRequest("user", "group1")
+                .withService("s1")
+                .withRequest("r1")
+                .withWorkspace("w1")
+                .withLayer("l1");
+
+        AccessInfo accessInfo = authorizationService.getAccessInfo(request);
+        assertThat(accessInfo.grant()).isEqualTo(ALLOW);
+        assertThat(accessInfo.cqlFilterRead()).isEqualTo("a = 1");
+        assertThat(accessInfo.clipArea())
+                .as("the CLIP type of the LIMIT rule must be kept")
+                .isNotNull();
+        assertThat(accessInfo.intersectArea()).isNull();
     }
 
     /**
