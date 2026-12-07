@@ -25,6 +25,8 @@ jobs:
     if: github.repository == 'geoserver/geoserver-acl'
     name: Build (${{ matrix.platform }})
     timeout-minutes: 60
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     strategy:
       matrix:
         include:
@@ -43,8 +45,17 @@ jobs:
         java-version: '17'
         cache: 'maven'
 
+    # make prints an empty version if Maven cannot run, for example when the
+    # download of Maven by the wrapper fails
     - name: Set version tag
-      run: echo "TAG=$(make show-version)" >> "$GITHUB_ENV"
+      id: version
+      run: |
+        tag="$(make show-version)"
+        if [ -z "$tag" ]; then
+          echo "::error::make show-version printed no version"
+          exit 1
+        fi
+        echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
     - name: Package
       run: make package
@@ -85,13 +96,9 @@ jobs:
     name: Push manifest
     needs: build
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.build.outputs.tag }}
     steps:
-    - name: Checkout
-      uses: actions/checkout@v7
-
-    - name: Set version tag
-      run: echo "TAG=$(make show-version)" >> "$GITHUB_ENV"
-
     - name: Download digests
       uses: actions/download-artifact@v8
       with:
