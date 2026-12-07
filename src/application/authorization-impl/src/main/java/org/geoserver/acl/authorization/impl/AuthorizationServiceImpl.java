@@ -153,9 +153,10 @@ public class AuthorizationServiceImpl implements AuthorizationService {
         Map<String, List<Rule>> wsRules = getRulesByWorkspace(user, roles);
 
         Set<String> workspaces = union(wsAdminRules.keySet(), wsRules.keySet());
+        Set<String> roleNames = namedRoles(roles);
 
         List<WorkspaceAccessSummary> summaries = workspaces.stream()
-                .map(ws -> conflateViewables(ws, wsAdminRules, wsRules))
+                .map(ws -> conflateViewables(ws, roleNames, wsAdminRules, wsRules))
                 .toList();
 
         return AccessSummary.of(summaries);
@@ -165,26 +166,34 @@ public class AuthorizationServiceImpl implements AuthorizationService {
         return Stream.concat(s1.stream(), s2.stream()).collect(Collectors.toSet());
     }
 
+    /**
+     * Returns the roles to check one at a time. Returns an empty set if the request uses the {@code *} wildcard to
+     * ask for any role.
+     */
+    private Set<String> namedRoles(Set<String> roles) {
+        if (roles.contains("*")) {
+            return Set.of();
+        }
+        return roles;
+    }
+
     private WorkspaceAccessSummary conflateViewables(
             String workspace,
+            Set<String> roles,
             Map<String, List<AdminRule>> adminRulesByWorkspace,
             Map<String, List<Rule>> rulesByWorkspace) {
 
         WorkspaceAccessSummary.Builder builder = WorkspaceAccessSummary.builder();
         builder.workspace(workspace);
-        conflateAdminRules(builder, adminRulesByWorkspace.getOrDefault(workspace, List.of()));
+        conflateAdminRules(builder, adminRulesByWorkspace.getOrDefault(workspace, List.of()), roles);
         conflateRules(builder, rulesByWorkspace.getOrDefault(workspace, List.of()));
         return builder.build();
     }
 
-    void conflateAdminRules(WorkspaceAccessSummary.Builder builder, List<AdminRule> rules) {
-
-        AdminRule rule = rules.stream()
-                .sorted(Comparator.comparingLong(AdminRule::priority))
-                .findFirst()
-                .orElse(null);
-        if (rule != null) {
-            AdminGrantType adminAccess = rule.access();
+    void conflateAdminRules(WorkspaceAccessSummary.Builder builder, List<AdminRule> rules, Set<String> roles) {
+        Optional<AdminRule> rule = decidingAdminRule(rules, roles);
+        if (rule.isPresent()) {
+            AdminGrantType adminAccess = rule.get().access();
             builder.adminAccess(adminAccess);
         }
     }
@@ -761,14 +770,64 @@ public class AuthorizationServiceImpl implements AuthorizationService {
         adminRuleFilter.getRole().setHeuristically(request.roles());
         adminRuleFilter.getWorkspace().setHeuristically(request.workspace());
 
-        Set<String> finalRoleFilter = adminRuleFilter.getRole().getValues();
+        Set<String> roles = adminRuleFilter.getRole().getValues();
 
-        if (finalRoleFilter.isEmpty()) {
+        if (roles.isEmpty()) {
             return adminRuleService.getFirstMatch(adminRuleFilter);
         }
 
         adminRuleFilter.getRole().setIncludeDefault(true);
-        return adminRuleService.getFirstMatch(adminRuleFilter);
+        List<AdminRule> rules;
+        try (Stream<AdminRule> matches = adminRuleService.getAll(RuleQuery.of(adminRuleFilter))) {
+            rules = matches.toList();
+        }
+        return decidingAdminRule(rules, roles);
+    }
+
+    /**
+     * Picks the admin rule for a request from a user with several roles.
+     *
+     * <p>Each role is checked separately, as with data rules. For each role, this method takes the rules for that role
+     * and the rules with no role, and picks the first one in priority order. If one of the picked rules is an ADMIN
+     * rule, the user is an administrator.
+     *
+     * @param rules the admin rules matching the request
+     * @param roles the role names of the request. If empty, the first rule in priority order applies.
+     * @return the first ADMIN rule among the picked rules, in priority order, or else the first picked rule. Empty if
+     *     no rule matches.
+     */
+    private Optional<AdminRule> decidingAdminRule(List<AdminRule> rules, Set<String> roles) {
+        List<AdminRule> byPriority = rules.stream()
+                .sorted(Comparator.comparingLong(AdminRule::priority))
+                .toList();
+        if (roles.isEmpty()) {
+            return byPriority.stream().findFirst();
+        }
+        List<AdminRule> firstOfEachRole = firstRuleOfEachRole(byPriority, roles);
+        Optional<AdminRule> adminRule =
+                firstOfEachRole.stream().filter(rule -> rule.access() == ADMIN).findFirst();
+        if (adminRule.isPresent()) {
+            return adminRule;
+        }
+        return firstOfEachRole.stream().findFirst();
+    }
+
+    private List<AdminRule> firstRuleOfEachRole(List<AdminRule> byPriority, Set<String> roles) {
+        return roles.stream()
+                .map(role -> firstRuleOfRole(byPriority, role))
+                .flatMap(Optional::stream)
+                .distinct()
+                .sorted(Comparator.comparingLong(AdminRule::priority))
+                .toList();
+    }
+
+    private Optional<AdminRule> firstRuleOfRole(List<AdminRule> byPriority, String role) {
+        return byPriority.stream().filter(rule -> appliesToRole(rule, role)).findFirst();
+    }
+
+    private boolean appliesToRole(AdminRule rule, String role) {
+        String rolename = rule.identifier().rolename();
+        return rolename == null || rolename.equals(role);
     }
 
     /**

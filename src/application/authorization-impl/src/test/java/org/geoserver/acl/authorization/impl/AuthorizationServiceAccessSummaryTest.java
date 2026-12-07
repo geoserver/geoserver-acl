@@ -7,6 +7,7 @@ package org.geoserver.acl.authorization.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.geoserver.acl.domain.adminrules.AdminGrantType.ADMIN;
+import static org.geoserver.acl.domain.adminrules.AdminGrantType.USER;
 import static org.geoserver.acl.domain.rules.GrantType.ALLOW;
 import static org.geoserver.acl.domain.rules.GrantType.DENY;
 
@@ -53,6 +54,18 @@ public abstract class AuthorizationServiceAccessSummaryTest extends BaseAuthoriz
         Set<String> allowedLayers = Set.of();
         Set<String> forbiddenLayers = Set.of();
         AccessSummary expected = summary(workspace(ADMIN, "ws1", allowedLayers, forbiddenLayers));
+        AccessSummary actual = authorizationService.getUserAccessSummary(req);
+        assertThat(actual).isEqualTo(expected);
+    }
+
+    // A USER rule for one role does not hide the ADMIN rule for another role of the user
+    @Test
+    @Order(9)
+    void adminRulesSeveralRoles() {
+        insert(USER, 1, "*", "ROLE_1", "ws1");
+        insert(ADMIN, 2, "*", "ROLE_2", "ws1");
+        AccessSummaryRequest req = req("user1", "ROLE_1", "ROLE_2");
+        AccessSummary expected = summary(workspace(ADMIN, "ws1", Set.of(), Set.of()));
         AccessSummary actual = authorizationService.getUserAccessSummary(req);
         assertThat(actual).isEqualTo(expected);
     }
