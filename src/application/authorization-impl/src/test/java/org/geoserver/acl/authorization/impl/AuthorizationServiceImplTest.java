@@ -122,12 +122,12 @@ public class AuthorizationServiceImplTest extends AuthorizationServiceTest {
 
         // conflate should give only user access
         Builder builder = WorkspaceAccessSummary.builder().workspace("ws3");
-        service.conflateAdminRules(builder, List.of(r3, r4));
+        service.conflateAdminRules(builder, List.of(r3, r4), Set.of("ROLE_1", "ROLE_2"));
         WorkspaceAccessSummary wsSummary = builder.build();
         assertThat(wsSummary.adminAccess()).isEqualTo(USER);
 
         builder = WorkspaceAccessSummary.builder().workspace("ws3");
-        service.conflateAdminRules(builder, List.of(r4, r3));
+        service.conflateAdminRules(builder, List.of(r4, r3), Set.of("ROLE_1", "ROLE_2"));
         wsSummary = builder.build();
         assertThat(wsSummary.adminAccess()).isEqualTo(USER);
     }

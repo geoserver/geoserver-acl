@@ -27,6 +27,15 @@ The service honors the `X-Forwarded-Prefix` header. Behind a gateway serving it 
 its links and redirects include that path. Spring Boot 4.2 deprecates `server.forward-headers-strategy` in favor of
 `server.request.header.forwarded.strategy`.
 
+### Workspace Administrators with Several Roles
+
+The service checks the admin rules for each role of a user separately. One role with administrator rights on a
+workspace is enough to make the user an administrator of that workspace. The 3.0 service checked the rules once for
+all the roles together. A `USER` rule for one role then hid the `ADMIN` rules placed after it, even the rules for
+other roles of the same user. If a deployment relies on such a rule to keep a user from administering a workspace,
+leave the role of the rule empty. Set its user name to limit it to that user. See
+[Users with Several Roles](admin_rule_management.md#users-with-several-roles).
+
 ### Spring Boot 4.2
 
 The service runs on Spring Boot 4.2 and Spring Cloud 2026.0. If your deployment sets Spring Boot properties, check
