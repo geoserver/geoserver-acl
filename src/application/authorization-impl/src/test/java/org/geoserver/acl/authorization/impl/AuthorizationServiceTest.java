@@ -9,6 +9,8 @@ package org.geoserver.acl.authorization.impl;
 
 import static java.util.List.of;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.geoserver.acl.domain.adminrules.AdminGrantType.ADMIN;
+import static org.geoserver.acl.domain.adminrules.AdminGrantType.USER;
 import static org.geoserver.acl.domain.rules.GrantType.ALLOW;
 import static org.geoserver.acl.domain.rules.GrantType.DENY;
 import static org.geoserver.acl.domain.rules.LayerAttribute.AccessType.NONE;
@@ -555,6 +557,23 @@ public abstract class AuthorizationServiceTest extends BaseAuthorizationServiceT
         assertThat(accessInfo.matchingRules()).isEqualTo(of(r10.id(), r20.id()));
 
         adminAuth = authorizationService.getAdminAuthorization(adminReq);
+        assertThat(adminAuth.admin()).isTrue();
+        assertThat(adminAuth.matchingAdminRule()).isEqualTo(adminRule.id());
+    }
+
+    // A USER rule for one role does not hide the ADMIN rule for another role of the user
+    @Test
+    public void testAdminAuthSeveralRoles() {
+        insert(USER, 1, null, "roleA", "w1");
+        AdminRule adminRule = insert(ADMIN, 2, null, "roleB", "w1");
+
+        AdminAccessRequest request = AdminAccessRequest.builder()
+                .user("auth00")
+                .roles("roleA", "roleB")
+                .workspace("w1")
+                .build();
+
+        AdminAccessInfo adminAuth = authorizationService.getAdminAuthorization(request);
         assertThat(adminAuth.admin()).isTrue();
         assertThat(adminAuth.matchingAdminRule()).isEqualTo(adminRule.id());
     }
