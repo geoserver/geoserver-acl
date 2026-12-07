@@ -576,7 +576,9 @@ public class AuthorizationServiceImpl implements AuthorizationService {
         if (null != details) {
             // intersect the allowed area of the rule to the proper type
             SpatialFilterType spatialFilterType = getSpatialFilterType(rule, details);
-            atLeastOneClip = spatialFilterType == CLIP;
+            if (spatialFilterType == CLIP) {
+                atLeastOneClip = true;
+            }
 
             area = intersect(area, toJTS(details.area()));
 
