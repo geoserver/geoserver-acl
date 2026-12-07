@@ -51,6 +51,18 @@ public abstract class AuthorizationServiceAccessSummaryTest extends BaseAuthoriz
         assertThat(actual).isEqualTo(expected);
     }
 
+    // A USER rule for one role does not hide the ADMIN rule for another role of the user
+    @Test
+    @Order(9)
+    void adminRulesSeveralRoles() {
+        insert(USER, 1, "*", "ROLE_1", "ws1");
+        insert(ADMIN, 2, "*", "ROLE_2", "ws1");
+        AccessSummaryRequest req = req("user1", "ROLE_1", "ROLE_2");
+        AccessSummary expected = summary(workspace(ADMIN, "ws1", Set.of(), Set.of()));
+        AccessSummary actual = authorizationService.getUserAccessSummary(req);
+        assertThat(actual).isEqualTo(expected);
+    }
+
     @Test
     @Order(10)
     @DisplayName("given an empty rule database, nothing is visible")
