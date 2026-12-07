@@ -1,0 +1,39 @@
+# Backports a merged pull request to the branches named by its "backport <branch>"
+# labels, for example "backport 3.0.x". The bot cherry-picks the commits to a
+# backport-<number>-to-<branch> branch and opens a pull request against <branch>.
+# The labels can be added before or after the merge. If the cherry-pick fails,
+# the bot explains why in a comment and adds the "failed backport" label.
+#
+# GH_TOKEN_BOT is a personal access token of a collaborator with write access.
+# Pull requests opened with the GITHUB_TOKEN of the workflow do not start other
+# workflows, and the backport would not be built.
+name: Backport
+
+on:
+  pull_request_target:
+    types:
+      - closed
+      - labeled
+
+permissions:
+  contents: read
+
+jobs:
+  backport:
+    name: Backport
+    if: >-
+      github.repository == 'geoserver/geoserver-acl' &&
+      github.event.pull_request.merged &&
+      ((github.event.action == 'closed' && contains(join(github.event.pull_request.labels.*.name), 'backport')) ||
+      contains(github.event.label.name, 'backport'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - name: Backport Bot
+        uses: m-kuhn/backport@v1.2.8
+        with:
+          github_token: ${{ secrets.GH_TOKEN_BOT }}
