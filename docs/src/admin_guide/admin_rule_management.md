@@ -22,6 +22,14 @@ An Admin Rule is a JSON object with the following schema:
     *   If `workspace` is specific (e.g., `topp`): the rule grants Workspace Administrator rights for `topp`.
 *   **USER**: Grants read-only user access to the workspace (can view but not modify).
 
+### Users with Several Roles
+
+The service checks the admin rules in priority order and applies the first rule that matches the request. For a user with several roles, it does this for each role separately, using the rules for that role and the rules with no role. If the first match for one of the roles is an `ADMIN` rule, the user is an administrator.
+
+For example, a user has the roles `ROLE_EDITOR` and `ROLE_MANAGER`. On the `topp` workspace, a `USER` rule for `ROLE_EDITOR` has priority 10, and an `ADMIN` rule for `ROLE_MANAGER` has priority 20. The user is an administrator of `topp` through `ROLE_MANAGER`. The `USER` rule does not take that away, because it is for another role.
+
+To keep a user from administering a workspace regardless of their roles, leave the role of the `USER` rule empty and give it a lower priority value than the `ADMIN` rules. Set its user name to limit it to that user.
+
 ## JSON Examples
 
 ### 1. Administrator for All Workspaces
