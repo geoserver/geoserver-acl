@@ -24,7 +24,7 @@ permissions:
 jobs:
   lint:
     name: Validate source code formatting
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 15
     steps:
     - uses: actions/checkout@v7
@@ -33,12 +33,16 @@ jobs:
         distribution: 'temurin'
         java-version: '17'
         cache: 'maven'
+        # setup-java saves the Maven cache once per key, from the first job to
+        # finish. This job needs fewer dependencies than a full build, and its
+        # cache would leave the other jobs downloading the rest on each run.
+        cache-read-only: true
     - run: |
         make lint
 
   build:
     name: Build
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 60
     strategy:
       matrix:
