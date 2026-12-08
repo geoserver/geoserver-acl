@@ -10,7 +10,7 @@ on:
 jobs:
   test-gs-dev-plugin:
     name: GeoServer dev version
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     strategy:
       matrix:
@@ -22,11 +22,15 @@ jobs:
         distribution: 'temurin'
         java-version: ${{ matrix.java-version }}
         cache: 'maven'
+        # setup-java saves the Maven cache once per key, from the first job to
+        # finish. This job needs fewer dependencies than a full build, and its
+        # cache would leave the other jobs downloading the rest on each run.
+        cache-read-only: true
     - run: |
         make plugin-test-gs-dev
   test-gs-stable-plugin:
     name: GeoServer stable version
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     strategy:
       matrix:
@@ -38,5 +42,9 @@ jobs:
         distribution: 'temurin'
         java-version: ${{ matrix.java-version }}
         cache: 'maven'
+        # setup-java saves the Maven cache once per key, from the first job to
+        # finish. This job needs fewer dependencies than a full build, and its
+        # cache would leave the other jobs downloading the rest on each run.
+        cache-read-only: true
     - run: |
         make plugin-test-gs-stable

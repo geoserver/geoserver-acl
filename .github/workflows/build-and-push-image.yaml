@@ -14,7 +14,7 @@ jobs:
   build:
     if: github.repository == 'geoserver/geoserver-acl'
     name: Build and Push
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
     - name: Checkout
@@ -25,6 +25,10 @@ jobs:
         distribution: 'temurin'
         java-version: '17'
         cache: 'maven'
+        # setup-java saves the Maven cache once per key, from the first job to
+        # finish. This job needs fewer dependencies than a full build, and its
+        # cache would leave the other jobs downloading the rest on each run.
+        cache-read-only: true
 
     - name: Login to Docker Hub
       uses: docker/login-action@v4
