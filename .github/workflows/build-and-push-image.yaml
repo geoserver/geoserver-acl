@@ -31,9 +31,9 @@ jobs:
       matrix:
         include:
           - platform: linux/amd64
-            runner: ubuntu-latest
+            runner: ubuntu-26.04
           - platform: linux/arm64
-            runner: ubuntu-24.04-arm
+            runner: ubuntu-26.04-arm
     runs-on: ${{ matrix.runner }}
     steps:
     - name: Checkout
@@ -44,6 +44,10 @@ jobs:
         distribution: 'temurin'
         java-version: '17'
         cache: 'maven'
+        # setup-java saves the Maven cache once per key, from the first job to
+        # finish. This job needs fewer dependencies than a full build, and its
+        # cache would leave the other jobs downloading the rest on each run.
+        cache-read-only: true
 
     # make prints an empty version if Maven cannot run, for example when the
     # download of Maven by the wrapper fails
@@ -95,7 +99,7 @@ jobs:
     if: github.repository == 'geoserver/geoserver-acl'
     name: Push manifest
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     env:
       TAG: ${{ needs.build.outputs.tag }}
     steps:
