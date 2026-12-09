@@ -91,7 +91,12 @@ public class AdminRuleAdminServiceImpl implements AdminRuleAdminService {
 
     @Override
     public int deleteAll() {
-        return repository.deleteAll();
+        String[] storedIds = repository.findAll().map(AdminRule::id).toArray(String[]::new);
+        int deleted = repository.deleteAll();
+        if (storedIds.length > 0) {
+            eventPublisher.accept(AdminRuleEvent.deleted(storedIds));
+        }
+        return deleted;
     }
 
     @Override
