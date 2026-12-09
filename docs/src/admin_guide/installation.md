@@ -85,10 +85,10 @@ Refer to the [GeoServer Cloud Documentation](https://geoserver.org/geoserver-clo
 
 ## Method 3: Manual Installation
 
-If you cannot use Docker, you can run the service manually.
+If you cannot use Docker, you can build the service and run its JAR file.
 
 ### Prerequisites
-*   **Java**: JRE 17 or higher.
+*   **Java**: JDK 17 or higher.
 *   **Database**: PostgreSQL 15+ with PostGIS extension.
 
 ### 1. Prepare the Database
@@ -101,35 +101,46 @@ CREATE DATABASE acldb OWNER acl;
 CREATE EXTENSION postgis;
 ```
 
-### 2. Download Artifacts
-Download the latest release artifacts from the [GitHub Releases Page](https://github.com/geoserver/geoserver-acl/releases). You will need:
-
-*   **ACL Service**: `geoserver-acl-app-<version>.jar`
-*   **GeoServer Plugin**: `geoserver-acl-plugin-<version>.zip`
-
-### 3. Run the ACL Service
-Create an `application.yml` file to configure the database connection:
-
-```yaml
-spring:
-  datasource:
-    url: jdbc:postgresql://localhost:5432/acldb
-    username: acl
-    password: acl_password
-```
-
-Run the service:
+### 2. Build the Service
+The releases publish the Docker image, not the JAR file of the service. Build the JAR file from the tag of the release:
 
 ```bash
-java -jar geoserver-acl-app-<version>.jar --spring.config.location=file:./application.yml
+git clone https://github.com/geoserver/geoserver-acl.git
+cd geoserver-acl
+git checkout <version>
+make package
 ```
 
+The build writes the service to `src/infrastructure/app-main/target/gs-acl-app-<version>-bin.jar`.
+
+### 3. Run the ACL Service
+Write the database connection to a file, for example `acl.yml`. [Configuration](configuration.md#database-connection) lists these settings and the other ones.
+
+```yaml
+pg:
+  host: localhost
+  port: 5432
+  db: acldb
+  schema: acl
+  username: acl
+  password: acl_password
+```
+
+Run the service with that file added to its configuration:
+
+```bash
+java -jar gs-acl-app-<version>-bin.jar --spring.config.additional-location=file:./acl.yml
+```
+
+The service creates the `acl` schema and its tables at startup, and answers at `http://localhost:8080/acl`.
+
 ### 4. Install the GeoServer Plugin
-1.  Stop your traditional GeoServer instance.
-2.  Unzip the `geoserver-acl-plugin-<version>.zip` into `WEB-INF/lib`.
-3.  Restart GeoServer.
-4.  Navigate to **Security > GeoServer ACL** in the GeoServer Web UI.
-5.  Configure the **ACL Service URL** (e.g., `http://localhost:8080/acl`) and test the connection.
+The GeoServer plugin is the `acl` community module of GeoServer, described in the [GeoServer user manual](https://docs.geoserver.org/latest/en/user/community/acl/).
+
+1.  Download `geoserver-<version>-acl-plugin.zip` for your GeoServer version from the community modules of the [GeoServer nightly builds](https://build.geoserver.org/geoserver/).
+2.  Stop GeoServer, and unzip the plugin into `WEB-INF/lib`.
+3.  Give GeoServer the URL of the ACL API and the credentials of the `geoserver` user, for example with the Java system properties `-Dgeoserver.acl.client.basePath=http://localhost:8080/acl/api`, `-Dgeoserver.acl.client.username=geoserver` and `-Dgeoserver.acl.client.password=s3cr3t`. [GeoServer Plugin Configuration](configuration.md#geoserver-plugin-configuration) lists the settings.
+4.  Start GeoServer. The **ACL Authorization** page of the web interface shows the URL of the service and tests the connection.
 
 ---
 
@@ -137,7 +148,7 @@ java -jar geoserver-acl-app-<version>.jar --spring.config.location=file:./applic
 
 For a production environment, ensure you address the following:
 
-*   **Security**: Do not use default passwords (`acl`/`acl`). Use a dedicated secret management system.
+*   **Security**: Change the default passwords: the password of the database user, and the passwords of the `admin` and `geoserver` users of the service ([Configuration](configuration.md#configured-users)). Use a dedicated secret management system.
 *   **High Availability**: Run multiple instances of the ACL service behind a load balancer.
 *   **Database**: Use a managed PostgreSQL service (e.g., AWS RDS, Azure Database) with automated backups.
-*   **Network**: Restrict access to the ACL service API (port 8080/8180) to only trusted networks and the GeoServer instances.
+*   **Network**: Restrict access to the ACL service API (port 8080) and to its management port (8081) to trusted networks and the GeoServer instances.

@@ -1,89 +1,59 @@
 # REST API Usage
 
-This page provides information about using the GeoServer ACL REST API for programmatic management of rules and automated integration.
+This page shows how to manage rules and ask for authorization decisions through the REST API of the ACL service, with `curl`. The [API reference](../api/index.md) lists the operations and their models.
 
-## API Overview
+## Base URL
 
-The GeoServer ACL REST API provides comprehensive endpoints for managing:
-
-- Data access rules
-- Administrative access rules
-- Authorization decisions
-- System configuration
-- Health and status information
-
-The API follows REST principles and uses JSON for data exchange.
-
-## Base URLs
-
-Depending on your deployment:
-
-- Standalone: `http://localhost:8080/acl/api/`
-- Embedded: `http://localhost:8080/geoserver/acl/api/`
-- Docker: Depends on your Docker configuration (e.g., `http://localhost:8181/acl/api/`)
+The API lives under the `/acl/api` path of the service. With the [Docker Compose installation](installation.md), the base URL is `http://localhost:8080/acl/api`, as in the examples below. Behind a gateway, as in GeoServer Cloud, the URL depends on the routes of the gateway.
 
 ## Authentication
 
-The API requires authentication. The exact method depends on your configuration:
-
-### Basic Authentication
+The service accepts HTTP Basic authentication. It ships with two users, `admin` and `geoserver`, both with the password `s3cr3t`. The [Configuration](configuration.md#configured-users) page shows how to set your own passwords.
 
 ```bash
-curl -u username:password http://localhost:8080/acl/api/rules
+curl -u admin:s3cr3t http://localhost:8080/acl/api/rules
 ```
 
-### Token-Based Authentication
-
-```bash
-curl -H "Authorization: Bearer your_token_here" http://localhost:8080/acl/api/rules
-```
+Behind a trusted gateway, the service can also read the user name and the roles from request headers. This mode is off by default, and [Configuration](configuration.md#request-headers) describes it.
 
 ## API Documentation
 
-### OpenAPI/Swagger
+The service serves its OpenAPI specification, and a Swagger UI to try the operations:
 
-The API is documented using OpenAPI. You can access the Swagger UI at:
+- OpenAPI specification: `http://localhost:8080/acl/openapi`
+- Swagger UI: `http://localhost:8080/acl/openapi/swagger-ui/index.html`
 
-```
-http://localhost:8080/acl/swagger-ui.html
-```
-
-And the OpenAPI specification at:
-
-```
-http://localhost:8080/acl/api-docs
-```
-
-## Rules Management API
+## Data Rules
 
 ### List Rules
 
-Get all data access rules:
-
 ```bash
-curl -u admin:geoserver http://localhost:8080/acl/api/rules
+curl -u admin:s3cr3t http://localhost:8080/acl/api/rules
 ```
 
-### Get Rule by ID
-
-Get a specific rule by its ID:
+The rules come in priority order. To read a large rule set one page at a time, pass `limit`. The `X-ACL-NEXTCURSOR` response header holds the id of the first rule of the next page: pass it as `nextCursor` to read that page. The last page has no such header.
 
 ```bash
-curl -u admin:geoserver http://localhost:8080/acl/api/rules/123
+curl -i -u admin:s3cr3t 'http://localhost:8080/acl/api/rules?limit=100'
+curl -i -u admin:s3cr3t 'http://localhost:8080/acl/api/rules?limit=100&nextCursor=<id>'
 ```
 
-### Create Rule
-
-Create a new rule:
+### Get a Rule
 
 ```bash
-curl -u admin:geoserver -X POST \
+curl -u admin:s3cr3t http://localhost:8080/acl/api/rules/id/<id>
+```
+
+### Create a Rule
+
+```bash
+curl -u admin:s3cr3t -X POST \
   http://localhost:8080/acl/api/rules \
   -H 'Content-Type: application/json' \
   -d '{
     "priority": 100,
     "access": "ALLOW",
-    "username": "user1",
+    "user": "user1",
     "workspace": "workspace1",
     "layer": "layer1",
     "service": "WMS",
@@ -91,191 +61,122 @@ curl -u admin:geoserver -X POST \
   }'
 ```
 
-### Update Rule
+The response holds the new rule with its id. A property left out of a rule matches any value. The service takes the priority as given. With `?position=FROM_START` or `?position=FROM_END`, it reads the priority as a position counted from the first or from the last rule.
 
-Update an existing rule:
+### Update a Rule
+
+`PATCH` changes the properties given in the body and keeps the others. The body must include `priority` and `access`, even when they do not change:
 
 ```bash
-curl -u admin:geoserver -X PUT \
-  http://localhost:8080/acl/api/rules/123 \
+curl -u admin:s3cr3t -X PATCH \
+  http://localhost:8080/acl/api/rules/id/<id> \
   -H 'Content-Type: application/json' \
   -d '{
     "priority": 100,
-    "access": "ALLOW",
-    "username": "user1",
-    "workspace": "workspace1",
-    "layer": "layer1",
-    "service": "WMS",
-    "request": "GetMap"
+    "access": "DENY"
   }'
 ```
 
-### Delete Rule
-
-Delete a rule:
+### Delete a Rule
 
 ```bash
-curl -u admin:geoserver -X DELETE \
-  http://localhost:8080/acl/api/rules/123
+curl -u admin:s3cr3t -X DELETE http://localhost:8080/acl/api/rules/id/<id>
 ```
 
 ### Find Rules
 
-Search for rules with specific criteria:
+`POST /rules/query` returns the rules matching a filter, in priority order, and accepts `limit` and `nextCursor` as the list does. Save this filter as `filter.json`: it finds the rules for `layer1` of `workspace1`, whatever their other properties.
+
+```json
+{
+  "workspace": {"value": "workspace1", "includeDefault": false},
+  "layer": {"value": "layer1", "includeDefault": false},
+  "user": {},
+  "roles": {"values": ["*"]},
+  "service": {},
+  "request": {},
+  "subfield": {},
+  "sourceAddress": {}
+}
+```
 
 ```bash
-curl -u admin:geoserver -X POST \
-  http://localhost:8080/acl/api/rules/search \
+curl -u admin:s3cr3t -X POST \
+  http://localhost:8080/acl/api/rules/query \
   -H 'Content-Type: application/json' \
-  -d '{
-    "workspace": "workspace1",
-    "layer": "layer1"
-  }'
+  -d @filter.json
 ```
+
+Each property of a filter matches rules as follows:
+
+| Property in the filter | Matching rules |
+| :--- | :--- |
+| Left out | Rules without a value for the property. |
+| `{}`, or `{"values": ["*"]}` for `roles` | All rules, with or without a value for the property. |
+| `{"value": "workspace1"}` | Rules with that value, and rules without a value for the property. |
+| `{"value": "workspace1", "includeDefault": false}` | Rules with that value only. |
+
+The roles go in `values`, for example `"roles": {"values": ["ROLE_USER"]}`. An empty object on `roles` matches only the rules without a role.
 
 ### Count Rules
 
-Count rules matching specific criteria:
+```bash
+curl -u admin:s3cr3t http://localhost:8080/acl/api/rules/query/count
+```
+
+To count the rules found by a filter, send it to `POST /rules/query/count`:
 
 ```bash
-curl -u admin:geoserver -X POST \
-  http://localhost:8080/acl/api/rules/count \
+curl -u admin:s3cr3t -X POST \
+  http://localhost:8080/acl/api/rules/query/count \
   -H 'Content-Type: application/json' \
-  -d '{
-    "workspace": "workspace1"
-  }'
+  -d @filter.json
 ```
 
-### Bulk Import/Export
+### Export and Import
 
-Export all rules:
+The API has no bulk import. A script can export the rules, and create them again one at a time without their ids, here with `jq`:
 
 ```bash
-curl -u admin:geoserver http://localhost:8080/acl/api/rules > rules_backup.json
+curl -s -u admin:s3cr3t http://localhost:8080/acl/api/rules > rules.json
+
+jq -c '.[] | del(.id)' rules.json | while read -r rule; do
+  curl -s -u admin:s3cr3t -X POST \
+    http://localhost:8080/acl/api/rules \
+    -H 'Content-Type: application/json' \
+    -d "$rule"
+done
 ```
 
-Import rules:
+The export does not include the layer details of the rules. Read them with `GET /rules/id/{id}/layer-details`, and set them with `PUT` on the same path.
+
+## Workspace Admin Rules
+
+The workspace admin rules follow the same pattern under `/acl/api/adminrules`: `GET /adminrules`, `GET`, `PATCH` and `DELETE` on `/adminrules/id/{id}`, `POST /adminrules/query` and `POST /adminrules/query/count`. Their `access` is `ADMIN` or `USER`:
 
 ```bash
-curl -u admin:geoserver -X POST \
-  http://localhost:8080/acl/api/rules/bulk \
-  -H 'Content-Type: application/json' \
-  -d @rules_backup.json
-```
-
-## Admin Rules Management API
-
-### List Admin Rules
-
-Get all admin rules:
-
-```bash
-curl -u admin:geoserver http://localhost:8080/acl/api/adminrules
-```
-
-### Get Admin Rule by ID
-
-Get a specific admin rule by its ID:
-
-```bash
-curl -u admin:geoserver http://localhost:8080/acl/api/adminrules/123
-```
-
-### Create Admin Rule
-
-Create a new admin rule:
-
-```bash
-curl -u admin:geoserver -X POST \
+curl -u admin:s3cr3t -X POST \
   http://localhost:8080/acl/api/adminrules \
   -H 'Content-Type: application/json' \
   -d '{
     "priority": 100,
-    "username": "workspace_admin",
-    "workspace": "workspace1",
-    "access": "ADMIN"
-  }'
-```
-
-### Update Admin Rule
-
-Update an existing admin rule:
-
-```bash
-curl -u admin:geoserver -X PUT \
-  http://localhost:8080/acl/api/adminrules/123 \
-  -H 'Content-Type: application/json' \
-  -d '{
-    "priority": 100,
-    "username": "workspace_admin",
-    "workspace": "workspace1",
-    "access": "ADMIN"
-  }'
-```
-
-### Delete Admin Rule
-
-Delete an admin rule:
-
-```bash
-curl -u admin:geoserver -X DELETE \
-  http://localhost:8080/acl/api/adminrules/123
-```
-
-### Find Admin Rules
-
-Search for admin rules with specific criteria:
-
-```bash
-curl -u admin:geoserver -X POST \
-  http://localhost:8080/acl/api/adminrules/search \
-  -H 'Content-Type: application/json' \
-  -d '{
+    "access": "ADMIN",
+    "user": "workspace_admin",
     "workspace": "workspace1"
   }'
 ```
 
-### Count Admin Rules
+Their filters have the properties `user`, `roles`, `workspace` and `sourceAddress`, matched as in the table above, and `grantType`, set to `ADMIN` or `USER`.
 
-Count admin rules matching specific criteria:
-
-```bash
-curl -u admin:geoserver -X POST \
-  http://localhost:8080/acl/api/adminrules/count \
-  -H 'Content-Type: application/json' \
-  -d '{
-    "workspace": "workspace1"
-  }'
-```
-
-### Bulk Import/Export
-
-Export all admin rules:
-
-```bash
-curl -u admin:geoserver http://localhost:8080/acl/api/adminrules > adminrules_backup.json
-```
-
-Import admin rules:
-
-```bash
-curl -u admin:geoserver -X POST \
-  http://localhost:8080/acl/api/adminrules/bulk \
-  -H 'Content-Type: application/json' \
-  -d @adminrules_backup.json
-```
-
-## Authorization API
-
-The Authorization API can be used to test access permissions based on specific request properties.
+## Authorization
 
 ### Check Access
 
-Check if a specific request would be authorized:
+`POST /authorization/resources` returns the decision for a request. The rules apply to the request when it has the values set in them. When the request leaves out a property, only the rules without a value for that property apply: a request without `user` matches none of the rules naming a user.
 
 ```bash
-curl -u admin:geoserver -X POST \
-  http://localhost:8080/acl/api/authorization \
+curl -u admin:s3cr3t -X POST \
+  http://localhost:8080/acl/api/authorization/resources \
   -H 'Content-Type: application/json' \
   -d '{
     "user": "user1",
@@ -287,13 +188,37 @@ curl -u admin:geoserver -X POST \
   }'
 ```
 
-### Get Access Summary
+The response holds the decision in `grant`, the restrictions of the matching LIMIT rules, and the ids of the matching rules:
 
-Get a summary of accessible workspaces and layers:
+```json
+{
+  "grant": "ALLOW",
+  "matchingRules": ["1"]
+}
+```
+
+### Workspace Administration
+
+`POST /authorization/admin` tells whether a user may administer a workspace:
 
 ```bash
-curl -u admin:geoserver -X POST \
-  http://localhost:8080/acl/api/authorization/summary \
+curl -u admin:s3cr3t -X POST \
+  http://localhost:8080/acl/api/authorization/admin \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "user": "workspace_admin",
+    "roles": ["ROLE_USER"],
+    "workspace": "workspace1"
+  }'
+```
+
+### Access Summary
+
+`POST /authorization/accesssummary` lists the workspaces and layers visible to a user:
+
+```bash
+curl -u admin:s3cr3t -X POST \
+  http://localhost:8080/acl/api/authorization/accesssummary \
   -H 'Content-Type: application/json' \
   -d '{
     "user": "user1",
@@ -301,204 +226,47 @@ curl -u admin:geoserver -X POST \
   }'
 ```
 
-## Health and Monitoring API
+## Health and Monitoring
 
-### Health Check
-
-Check the health of the ACL service:
+The actuator endpoints use the management port, 8081, without the `/acl` path. Publish that port to reach it from outside the container. The health endpoint needs no credentials, the others do:
 
 ```bash
-curl http://localhost:8081/acl/actuator/health
+curl http://localhost:8081/actuator/health
+curl -u admin:s3cr3t http://localhost:8081/actuator/metrics
 ```
 
-### Metrics
+[Monitoring](monitoring.md) describes the metrics and the health probes.
 
-Get system metrics:
+## Clients
 
-```bash
-curl http://localhost:8081/acl/actuator/metrics
+The project publishes clients generated from the OpenAPI specification:
+
+- Java: `org.geoserver.acl.infrastructure:gs-acl-webapi-v1-restclient` calls the API, and `org.geoserver.acl.infrastructure:gs-acl-webapi-v1-client-adapter` provides the rule and authorization services on top of it. The `org.geoserver.acl:gs-acl-bom` BOM sets their versions. They are in the OSGeo Maven repository, `https://repo.osgeo.org/repository/release/`.
+- Python: `pip install geoserver-acl-client`, described on [PyPI](https://pypi.org/project/geoserver-acl-client/).
+
+The [examples](https://github.com/geoserver/geoserver-acl/tree/main/examples) directory has a runnable example for each.
+
+## Errors
+
+The API answers with the usual HTTP status codes:
+
+- 200 OK, 201 Created: the operation succeeded.
+- 400 Bad Request: the request is invalid, for example a new rule with an id.
+- 401 Unauthorized: the credentials are missing or wrong.
+- 403 Forbidden: the user may not run the operation.
+- 404 Not Found: no rule has the given id.
+- 409 Conflict: another rule has the same matching properties.
+
+The `X-Reason` response header explains the errors found by the service, such as a new rule sent with an id:
+
+```
+X-Reason: a new Rule must not have id, got abc
 ```
 
-## Implementing API Clients
+A request body with missing or malformed properties gets a JSON description of the errors in the response body.
 
-GeoServer ACL provides generated API clients for several languages. You can also create your own clients using the OpenAPI specification.
+## Security
 
-### Java Client
-
-Maven dependency:
-
-```xml
-<dependency>
-  <groupId>org.geoserver.acl</groupId>
-  <artifactId>geoserver-acl-api-client</artifactId>
-  <version>1.0.0</version>
-</dependency>
-```
-
-Example usage:
-
-```java
-import org.geoserver.acl.client.AclClient;
-import org.geoserver.acl.client.AclClientAdaptor;
-
-// Create a client
-AclClient client = new AclClient("http://localhost:8080/acl", "admin", "geoserver");
-AclClientAdaptor adaptor = new AclClientAdaptor(client);
-
-// Get rules
-List<Rule> rules = adaptor.getRules();
-```
-
-### JavaScript Client
-
-Installation:
-
-```bash
-npm install geoserver-acl-client
-```
-
-Example usage:
-
-```javascript
-import { AclApi } from 'geoserver-acl-client';
-
-// Create a client
-const api = new AclApi({
-  basePath: 'http://localhost:8080/acl',
-  username: 'admin',
-  password: 'geoserver'
-});
-
-// Get rules
-api.getRules().then(rules => {
-  console.log(rules);
-});
-```
-
-### Python Client
-
-Installation:
-
-```bash
-pip install geoserver-acl-client
-```
-
-Example usage:
-
-```python
-from geoserver_acl_client import AclApi
-
-# Create a client
-api = AclApi(
-  base_url='http://localhost:8080/acl',
-  username='admin',
-  password='geoserver'
-)
-
-# Get rules
-rules = api.get_rules()
-print(rules)
-```
-
-## Common API Tasks
-
-### Bulk Rule Management
-
-For large-scale rule management, use bulk operations:
-
-```bash
-# Export rules
-curl -u admin:geoserver http://localhost:8080/acl/api/rules > rules.json
-
-# Modify the JSON file (e.g., with a script)
-# ...
-
-# Import modified rules
-curl -u admin:geoserver -X POST \
-  http://localhost:8080/acl/api/rules/bulk \
-  -H 'Content-Type: application/json' \
-  -d @rules.json
-```
-
-### Integration with Automation Scripts
-
-Example bash script to create a set of rules:
-
-```bash
-#!/bin/bash
-
-# Base URL
-BASE_URL="http://localhost:8080/acl/api"
-AUTH="admin:geoserver"
-
-# Create a rule
-create_rule() {
-  local username=$1
-  local workspace=$2
-  local layer=$3
-  local priority=$4
-  
-  curl -u $AUTH -X POST \
-    $BASE_URL/rules \
-    -H 'Content-Type: application/json' \
-    -d '{
-      "priority": '"$priority"',
-      "access": "ALLOW",
-      "username": "'"$username"'",
-      "workspace": "'"$workspace"'",
-      "layer": "'"$layer"'"
-    }'
-}
-
-# Create rules
-create_rule "user1" "workspace1" "layer1" 100
-create_rule "user1" "workspace1" "layer2" 101
-create_rule "user2" "workspace2" "layer1" 200
-```
-
-## Error Handling
-
-The API returns standard HTTP status codes:
-
-- 200 OK: Successful operation
-- 201 Created: Resource created
-- 400 Bad Request: Invalid input
-- 401 Unauthorized: Authentication failed
-- 403 Forbidden: Permission denied
-- 404 Not Found: Resource not found
-- 409 Conflict: Resource conflict (e.g., duplicate rule)
-- 500 Server Error: Internal server error
-
-Error responses include a JSON body with details:
-
-```json
-{
-  "error": "Bad Request",
-  "message": "Invalid rule format",
-  "timestamp": "2023-09-20T10:15:30Z",
-  "path": "/acl/api/rules"
-}
-```
-
-## API Versioning
-
-The API uses versioning to maintain backward compatibility:
-
-- V1 API: `/acl/api/v1/...` (if specified)
-- Default (latest) API: `/acl/api/...`
-
-## Performance Considerations
-
-- Use pagination for large result sets
-- Implement caching for frequent queries
-- Consider bulk operations for mass updates
-- Monitor API usage and response times
-
-## Security Best Practices
-
-- Use HTTPS for all API communication
-- Implement API rate limiting
-- Audit API access
-- Use role-based access control for API endpoints
-- Regularly rotate API credentials
-- Avoid storing credentials in scripts
+- Change the passwords of the `admin` and `geoserver` users before going to production.
+- Serve the API over HTTPS, through a gateway or a reverse proxy: the service itself listens on plain HTTP.
+- Keep the management port, 8081, on the internal network.

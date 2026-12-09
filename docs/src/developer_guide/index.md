@@ -48,8 +48,8 @@ For more detailed instructions, see [Building from Source](building.md).
 
 The GeoServer ACL API follows OpenAPI 3.0 standards:
 
-- **API Documentation**: Available at `/api-docs` when the service is running
-- **Swagger UI**: Interactive documentation at `/swagger-ui.html`
+- **API Documentation**: The OpenAPI specification, at `/acl/openapi` when the service is running
+- **Swagger UI**: Interactive documentation at `/acl/openapi/swagger-ui/index.html`
 - **Generated Clients**: Available in Java, JavaScript, and Python
 
 For detailed API usage, see [API Integration](api_integration.md).
