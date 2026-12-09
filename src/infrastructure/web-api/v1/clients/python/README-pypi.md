@@ -39,7 +39,7 @@ with ApiClient(configuration) as client:
         Rule(priority=10, access=GrantType.ALLOW, role="ROLE_USER", workspace="users_ws")
     )
 
-    # The same absence semantics apply to authorization requests.
+    # A field left out of the request matches only rules without that field.
     authorization = AuthorizationApi(client)
     request = AccessRequest(
         user="john",
