@@ -17,7 +17,7 @@ The project includes a `Makefile` to simplify common operations.
 | `make build-image` | Builds the ACL Service Docker image. |
 | `make test` | Runs unit and integration tests. |
 | `make format` | Applies code formatting (Palantir Java Format). |
-| `make clean` | Cleans target directories. |
+| `make package` | Builds the modules without running the tests. |
 
 ## Maven Commands
 
@@ -35,25 +35,11 @@ If you prefer using Maven directly or need to pass specific flags:
 
 ### Build Docker Image
 ```bash
-./mvnw clean package -pl src/application/authorization-app -Pdocker -DskipTests
+make package build-image
 ```
+
+The image is tagged `geoservercloud/geoserver-acl:<version>`, with the version of the checkout.
 
 ## Release Process
 
-Releases are automated via GitHub Actions, but can be performed locally if necessary:
-
-1.  **Version Bump**:
-    ```bash
-    ./mvnw versions:set -DnewVersion=1.0.0
-    ./mvnw versions:commit
-    ```
-2.  **Verify Build**:
-    ```bash
-    make install
-    ```
-3.  **Tag & Push**:
-    ```bash
-    git commit -am "Release 1.0.0"
-    git tag v1.0.0
-    git push origin v1.0.0
-    ```
+The [Release Guide](release_guide.md) describes how to publish a release.
