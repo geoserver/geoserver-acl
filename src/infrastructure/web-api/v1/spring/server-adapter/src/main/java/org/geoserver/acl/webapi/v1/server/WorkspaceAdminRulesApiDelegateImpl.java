@@ -119,6 +119,7 @@ public class WorkspaceAdminRulesApiDelegateImpl implements WorkspaceAdminRulesAp
         String nextCursor;
         if (requestedLimit != null && body.size() > requestedLimit) {
             nextCursor = body.get(requestedLimit).getId();
+            body = body.subList(0, requestedLimit);
         } else {
             nextCursor = null;
         }
