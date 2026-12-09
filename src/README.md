@@ -98,7 +98,7 @@ The main entry point is `org.geoserver.acl.app.AccesControlListApplication` in t
 ### Tech Stack
 
 -   Java 17+
--   Spring Boot 3.5
+-   Spring Boot 4.2
 -   `geolatte-geom` for spatial operations
 -   Lombok for reducing boilerplate
 -   MapStruct for type-safe mapping
