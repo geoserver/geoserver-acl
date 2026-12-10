@@ -13,6 +13,7 @@ import org.geoserver.acl.webapi.v1.server.DataRulesApiDelegate;
 import org.geoserver.acl.webapi.v1.server.DataRulesApiDelegateImpl;
 import org.geoserver.acl.webapi.v1.server.DataRulesApiSupport;
 import org.geoserver.acl.webapi.v1.server.RequestBodyBufferingServletFilter;
+import org.geoserver.acl.webapi.v1.server.RulesApiExceptionHandler;
 import org.geoserver.acl.webapi.v1.server.WorkspaceAdminRulesApiController;
 import org.geoserver.acl.webapi.v1.server.WorkspaceAdminRulesApiDelegate;
 import org.geoserver.acl.webapi.v1.server.WorkspaceAdminRulesApiDelegateImpl;
@@ -23,7 +24,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.web.context.request.NativeWebRequest;
 
 /**
- * Provides the {@link DataRulesApiController} and {@link WorkspaceAdminRulesApiController}
+ * Provides the {@link DataRulesApiController} and {@link WorkspaceAdminRulesApiController}, and the
+ * {@link RulesApiExceptionHandler} of their errors
  */
 @Configuration(proxyBeanMethods = false)
 @Import({DomainServicesConfiguration.class, ApplicationServicesConfiguration.class})
@@ -42,6 +44,11 @@ class WebapiServerDomainServicesConfiguration {
     @Bean
     WorkspaceAdminRulesApiController adminRulesApiController(WorkspaceAdminRulesApiDelegate delegate) {
         return new WorkspaceAdminRulesApiController(delegate);
+    }
+
+    @Bean
+    RulesApiExceptionHandler rulesApiExceptionHandler() {
+        return new RulesApiExceptionHandler();
     }
 
     @Bean
