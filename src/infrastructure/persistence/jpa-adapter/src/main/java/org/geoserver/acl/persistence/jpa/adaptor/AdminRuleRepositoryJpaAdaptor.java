@@ -27,6 +27,7 @@ import org.geoserver.acl.domain.adminrules.AdminRule;
 import org.geoserver.acl.domain.adminrules.AdminRuleEvent;
 import org.geoserver.acl.domain.adminrules.AdminRuleFilter;
 import org.geoserver.acl.domain.adminrules.AdminRuleIdentifierConflictException;
+import org.geoserver.acl.domain.adminrules.AdminRuleNotFoundException;
 import org.geoserver.acl.domain.adminrules.AdminRuleRepository;
 import org.geoserver.acl.domain.adminrules.InsertPosition;
 import org.geoserver.acl.domain.filter.RuleQuery;
@@ -274,7 +275,7 @@ public class AdminRuleRepositoryJpaAdaptor implements AdminRuleRepository {
     private org.geoserver.acl.persistence.jpa.domain.JpaAdminRule getOrThrowIAE(@NonNull String ruleId) {
         Long id = decodeId(ruleId);
         return jparepo.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("AdminRule " + ruleId + " does not exist"));
+                .orElseThrow(() -> new AdminRuleNotFoundException("AdminRule " + ruleId + " does not exist"));
     }
 
     private Optional<AdminRule> findDup(AdminRule rule) {

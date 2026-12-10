@@ -22,6 +22,7 @@ import org.geoserver.acl.domain.rules.Rule;
 import org.geoserver.acl.domain.rules.RuleFilter;
 import org.geoserver.acl.domain.rules.RuleIdentifierConflictException;
 import org.geoserver.acl.domain.rules.RuleLimits;
+import org.geoserver.acl.domain.rules.RuleNotFoundException;
 import org.geoserver.acl.domain.rules.RuleRepository;
 import org.geoserver.acl.webapi.v1.client.DataRulesApi;
 import org.geoserver.acl.webapi.v1.mapper.AclApiModelMapper;
@@ -54,7 +55,9 @@ class RuleRepositoryClientAdaptor implements RuleRepository {
             return mapper.toModel(response);
         } catch (HttpClientErrorException.Conflict e) {
             throw new RuleIdentifierConflictException(reason(e), e);
-        } catch (HttpClientErrorException.BadRequest | HttpClientErrorException.NotFound e) {
+        } catch (HttpClientErrorException.NotFound e) {
+            throw new RuleNotFoundException(reason(e), e);
+        } catch (HttpClientErrorException.BadRequest e) {
             throw new IllegalArgumentException(reason(e), e);
         }
     }
@@ -165,6 +168,8 @@ class RuleRepositoryClientAdaptor implements RuleRepository {
     public void swap(@NonNull String id1, @NonNull String id2) {
         try {
             apiClient.swapRules(id1, id2);
+        } catch (HttpClientErrorException.NotFound e) {
+            throw new RuleNotFoundException(reason(e), e);
         } catch (HttpClientErrorException.BadRequest e) {
             throw new IllegalArgumentException(reason(e), e);
         }
@@ -174,6 +179,8 @@ class RuleRepositoryClientAdaptor implements RuleRepository {
     public void setAllowedStyles(@NonNull String ruleId, Set<String> styles) {
         try {
             apiClient.setRuleAllowedStyles(ruleId, styles);
+        } catch (HttpClientErrorException.NotFound e) {
+            throw new RuleNotFoundException(reason(e), e);
         } catch (HttpClientErrorException.BadRequest e) {
             throw new IllegalArgumentException(reason(e), e);
         }
@@ -184,7 +191,9 @@ class RuleRepositoryClientAdaptor implements RuleRepository {
         try {
             org.geoserver.acl.webapi.v1.model.RuleLimits apiLimits = mapper.toApi(limits);
             apiClient.setRuleLimits(ruleId, apiLimits);
-        } catch (HttpClientErrorException.BadRequest | HttpClientErrorException.NotFound e) {
+        } catch (HttpClientErrorException.NotFound e) {
+            throw new RuleNotFoundException(reason(e), e);
+        } catch (HttpClientErrorException.BadRequest e) {
             throw new IllegalArgumentException(reason(e), e);
         }
     }
@@ -194,6 +203,8 @@ class RuleRepositoryClientAdaptor implements RuleRepository {
         try {
             org.geoserver.acl.webapi.v1.model.LayerDetails apiDetails = mapper.toApi(detailsNew);
             apiClient.setRuleLayerDetails(ruleId, apiDetails);
+        } catch (HttpClientErrorException.NotFound e) {
+            throw new RuleNotFoundException(reason(e), e);
         } catch (HttpClientErrorException.BadRequest e) {
             throw new IllegalArgumentException(reason(e), e);
         }
@@ -205,7 +216,7 @@ class RuleRepositoryClientAdaptor implements RuleRepository {
         try {
             response = apiClient.getLayerDetailsByRuleIdWithHttpInfo(ruleId);
         } catch (HttpClientErrorException.NotFound e) {
-            throw new IllegalArgumentException("Rule does not exist", e);
+            throw new RuleNotFoundException(reason(e), e);
         } catch (HttpClientErrorException.BadRequest e) {
             throw new IllegalArgumentException(reason(e), e);
         } catch (RestClientResponseException e) {

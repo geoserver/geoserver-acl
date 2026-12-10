@@ -72,23 +72,24 @@ public interface RuleRepository {
 
     int shift(long priorityStart, long offset);
 
+    /** @throws RuleNotFoundException if either rule does not exist */
     void swap(String id1, String id2);
 
     /**
-     * @throws IllegalArgumentException if the rule does not exist or has no {@link
-     *     RuleIdentifier#getLayer() layer set}
+     * @throws RuleNotFoundException if the rule does not exist
+     * @throws IllegalArgumentException if the rule has no {@link RuleIdentifier#getLayer() layer set}
      */
     void setAllowedStyles(String ruleId, Set<String> styles);
 
     /**
-     * @throws IllegalArgumentException if the rule does not exist or the access type is not {@link
-     *     GrantType#LIMIT}
+     * @throws RuleNotFoundException if the rule does not exist
+     * @throws IllegalArgumentException if the access type is not {@link GrantType#LIMIT}
      */
     void setLimits(String ruleId, RuleLimits limits);
 
     /**
-     * @throws IllegalArgumentException if the rule does not exist or the access type is not {@link
-     *     GrantType#ALLOW}
+     * @throws RuleNotFoundException if the rule does not exist
+     * @throws IllegalArgumentException if the access type is not {@link GrantType#ALLOW}
      */
     void setLayerDetails(String ruleId, LayerDetails detailsNew);
 

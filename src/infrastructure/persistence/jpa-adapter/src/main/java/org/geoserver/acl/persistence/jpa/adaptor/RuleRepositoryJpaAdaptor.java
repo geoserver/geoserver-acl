@@ -35,6 +35,7 @@ import org.geoserver.acl.domain.rules.RuleEvent;
 import org.geoserver.acl.domain.rules.RuleFilter;
 import org.geoserver.acl.domain.rules.RuleIdentifierConflictException;
 import org.geoserver.acl.domain.rules.RuleLimits;
+import org.geoserver.acl.domain.rules.RuleNotFoundException;
 import org.geoserver.acl.domain.rules.RuleRepository;
 import org.geoserver.acl.persistence.jpa.domain.JpaGrantType;
 import org.geoserver.acl.persistence.jpa.domain.JpaLayerDetails;
@@ -376,7 +377,7 @@ public class RuleRepositoryJpaAdaptor implements RuleRepository {
             rule = jparepo.getReferenceById(decodeId(ruleId));
             rule.getIdentifier().getLayer();
         } catch (EntityNotFoundException e) {
-            throw new IllegalArgumentException("Rule " + ruleId + " does not exist");
+            throw new RuleNotFoundException("Rule " + ruleId + " does not exist");
         }
         return rule;
     }

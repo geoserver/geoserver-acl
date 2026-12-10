@@ -15,6 +15,7 @@ import lombok.RequiredArgsConstructor;
 import org.geoserver.acl.domain.adminrules.AdminRule;
 import org.geoserver.acl.domain.adminrules.AdminRuleFilter;
 import org.geoserver.acl.domain.adminrules.AdminRuleIdentifierConflictException;
+import org.geoserver.acl.domain.adminrules.AdminRuleNotFoundException;
 import org.geoserver.acl.domain.adminrules.AdminRuleRepository;
 import org.geoserver.acl.domain.adminrules.InsertPosition;
 import org.geoserver.acl.domain.filter.RuleQuery;
@@ -51,7 +52,9 @@ class AdminRuleRepositoryClientAdaptor implements AdminRuleRepository {
             return mapper.toModel(response);
         } catch (HttpClientErrorException.Conflict c) {
             throw new AdminRuleIdentifierConflictException(reason(c), c);
-        } catch (HttpClientErrorException.BadRequest | HttpClientErrorException.NotFound e) {
+        } catch (HttpClientErrorException.NotFound e) {
+            throw new AdminRuleNotFoundException(reason(e), e);
+        } catch (HttpClientErrorException.BadRequest e) {
             throw new IllegalArgumentException(reason(e), e);
         }
     }
@@ -132,6 +135,8 @@ class AdminRuleRepositoryClientAdaptor implements AdminRuleRepository {
     public void swap(@NonNull String id1, @NonNull String id2) {
         try {
             apiClient.swapAdminRules(id1, id2);
+        } catch (HttpClientErrorException.NotFound e) {
+            throw new AdminRuleNotFoundException(reason(e), e);
         } catch (HttpClientErrorException.BadRequest e) {
             throw new IllegalArgumentException(reason(e), e);
         }

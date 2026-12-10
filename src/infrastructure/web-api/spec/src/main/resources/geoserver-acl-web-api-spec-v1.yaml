@@ -284,9 +284,9 @@ paths:
         '204':
           description: The rule has a layer set but does not have LayerDetails set
         '400':
-          description: Bad request if the rule does not have a layer name set
+          description: The id is malformed, or the rule does not have a layer name set
         '404':
-          description: Not found if the rule does not exist
+          description: No rule exists with the specified ID
     put:
       operationId: setRuleLayerDetails
       tags:
@@ -303,8 +303,10 @@ paths:
       responses:
         '204':
           description: Updated
+        '400':
+          description: The id is malformed, or the rule is not an ALLOW rule with a layer
         '404':
-          description: Not found
+          description: No rule exists with the specified ID
   /rules/id/{id}/limits:
     parameters:
       - $ref: '#/components/parameters/id'
@@ -325,9 +327,9 @@ paths:
         '204':
           description: Updated
         '400':
-          description: Bad request, the rule is not of LIMIT type
+          description: The id is malformed, or the rule is not of LIMIT type
         '404':
-          description: Not found
+          description: No rule exists with the specified ID
   /rules/id/{id}/styles:
     parameters:
       - $ref: '#/components/parameters/id'
@@ -355,8 +357,10 @@ paths:
       responses:
         '204':
           description: Updated
+        '400':
+          description: The id is malformed, or the rule has no layer or no layer details
         '404':
-          description: Not found
+          description: No rule exists with the specified ID
 
   /rules/id/{id}/swapwith/{id2}:
     parameters:
@@ -374,8 +378,10 @@ paths:
       responses:
         '204':
           description: Updated
+        '400':
+          description: An id is malformed
         '404':
-          description: Not found
+          description: One of the rules does not exist
   /rules/shift:
     post:
       operationId: shiftRulesByPriority
@@ -627,7 +633,7 @@ paths:
         '400':
           description: An id is malformed
         '404':
-          description: Not found
+          description: One of the rules does not exist
   /adminrules/shift:
     post:
       operationId: shiftAdminRulesByPriority

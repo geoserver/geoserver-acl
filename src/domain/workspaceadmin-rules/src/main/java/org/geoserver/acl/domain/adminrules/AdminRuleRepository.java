@@ -30,7 +30,7 @@ public interface AdminRuleRepository {
     /**
      * @param rule
      * @return
-     * @throws IllegalArgumentException if the rule does not exist
+     * @throws AdminRuleNotFoundException if the rule does not exist
      * @throws AdminRuleIdentifierConflictException
      */
     AdminRule save(AdminRule rule);
@@ -49,6 +49,7 @@ public interface AdminRuleRepository {
 
     int shiftPriority(long priorityStart, long offset);
 
+    /** @throws AdminRuleNotFoundException if either rule does not exist */
     void swap(String id1, String id2);
 
     boolean deleteById(String id);

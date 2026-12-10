@@ -58,7 +58,8 @@ public interface AdminRuleAdminService {
      * @param rule the rule to update (must have an id)
      * @return the updated rule
      * @throws AdminRuleIdentifierConflictException if the update would create an identifier conflict
-     * @throws IllegalArgumentException if the rule has no id or does not exist
+     * @throws IllegalArgumentException if the rule has no id
+     * @throws AdminRuleNotFoundException if the rule does not exist
      */
     AdminRule update(AdminRule rule);
 
@@ -80,6 +81,7 @@ public interface AdminRuleAdminService {
      *
      * @param id1 first rule id
      * @param id2 second rule id
+     * @throws AdminRuleNotFoundException if either rule does not exist
      */
     void swap(String id1, String id2);
 
