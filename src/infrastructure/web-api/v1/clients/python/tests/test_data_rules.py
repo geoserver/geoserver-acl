@@ -3,7 +3,7 @@
 # application directory.
 
 import pytest
-from geoserver_acl_client import GrantType, Rule
+from geoserver_acl_client import GrantType, Rule, RuleProperties
 from geoserver_acl_client.exceptions import NotFoundException
 
 
@@ -27,6 +27,17 @@ def test_update_rule(data_rules):
 
     assert updated.layer == "roads"
     assert data_rules.get_rule_by_id(created.id).layer == "roads"
+
+
+def test_update_one_rule_property(data_rules):
+    created = data_rules.create_rule(Rule(priority=1, access=GrantType.ALLOW, workspace="topp"))
+
+    updated = data_rules.update_rule_by_id(created.id, RuleProperties(layer="roads"))
+
+    assert updated.layer == "roads"
+    assert updated.workspace == "topp"
+    assert updated.priority == created.priority
+    assert updated.access == GrantType.ALLOW
 
 
 def test_delete_rule(data_rules):

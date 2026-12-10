@@ -21,11 +21,13 @@ import org.geoserver.acl.webapi.v1.model.AccessRequest;
 import org.geoserver.acl.webapi.v1.model.AdminAccessRequest;
 import org.geoserver.acl.webapi.v1.model.AdminRule;
 import org.geoserver.acl.webapi.v1.model.AdminRuleFilter;
+import org.geoserver.acl.webapi.v1.model.AdminRuleProperties;
 import org.geoserver.acl.webapi.v1.model.InsertPosition;
 import org.geoserver.acl.webapi.v1.model.LayerDetails;
 import org.geoserver.acl.webapi.v1.model.Rule;
 import org.geoserver.acl.webapi.v1.model.RuleFilter;
 import org.geoserver.acl.webapi.v1.model.RuleLimits;
+import org.geoserver.acl.webapi.v1.model.RuleProperties;
 import org.geoserver.acl.webapi.v1.server.AuthorizationApi;
 import org.geoserver.acl.webapi.v1.server.DataRulesApi;
 import org.geoserver.acl.webapi.v1.server.DataRulesApiSupport;
@@ -79,7 +81,7 @@ class DataRulesApiSecurityTest {
         assertAuthCredentialsNotFound(() -> rulesApi.setRuleLimits("1", new RuleLimits()));
         assertAuthCredentialsNotFound(() -> rulesApi.shiftRulesByPriority(1L, 2L));
         assertAuthCredentialsNotFound(() -> rulesApi.swapRules("1", "2"));
-        assertAuthCredentialsNotFound(() -> rulesApi.updateRuleById("1", new Rule()));
+        assertAuthCredentialsNotFound(() -> rulesApi.updateRuleById("1", new RuleProperties()));
     }
 
     @Test
@@ -96,7 +98,7 @@ class DataRulesApiSecurityTest {
         assertAuthCredentialsNotFound(() -> adminRulesApi.getAdminRuleById("1"));
         assertAuthCredentialsNotFound(() -> adminRulesApi.shiftAdminRulesByPriority(1L, 2L));
         assertAuthCredentialsNotFound(() -> adminRulesApi.swapAdminRules("1", "2"));
-        assertAuthCredentialsNotFound(() -> adminRulesApi.updateAdminRule("1", new AdminRule()));
+        assertAuthCredentialsNotFound(() -> adminRulesApi.updateAdminRule("1", new AdminRuleProperties()));
     }
 
     @Test
@@ -144,7 +146,7 @@ class DataRulesApiSecurityTest {
         assertAccessDenied(() -> rulesApi.setRuleLimits("1", new RuleLimits()));
         assertAccessDenied(() -> rulesApi.shiftRulesByPriority(1L, 2L));
         assertAccessDenied(() -> rulesApi.swapRules("1", "2"));
-        assertAccessDenied(() -> rulesApi.updateRuleById("1", new Rule()));
+        assertAccessDenied(() -> rulesApi.updateRuleById("1", new RuleProperties()));
         assertAccessDenied(() -> rulesApi.deleteRuleById("id"));
     }
 
@@ -187,7 +189,7 @@ class DataRulesApiSecurityTest {
         rulesApi.deleteRuleById("id");
         verify(rulesService, times(1)).delete("id");
 
-        rulesApi.updateRuleById("1", new Rule());
+        rulesApi.updateRuleById("1", new RuleProperties());
     }
 
     @Test
@@ -220,7 +222,7 @@ class DataRulesApiSecurityTest {
         assertAccessDenied(() -> adminRulesApi.deleteAdminRuleById("1"));
         assertAccessDenied(() -> adminRulesApi.shiftAdminRulesByPriority(1L, 2L));
         assertAccessDenied(() -> adminRulesApi.swapAdminRules("1", "2"));
-        assertAccessDenied(() -> adminRulesApi.updateAdminRule("1", new AdminRule()));
+        assertAccessDenied(() -> adminRulesApi.updateAdminRule("1", new AdminRuleProperties()));
     }
 
     @Test
@@ -235,7 +237,7 @@ class DataRulesApiSecurityTest {
             adminRulesApi.deleteAdminRuleById("1");
             adminRulesApi.shiftAdminRulesByPriority(1L, 2L);
             adminRulesApi.swapAdminRules("1", "2");
-            adminRulesApi.updateAdminRule("1", new AdminRule());
+            adminRulesApi.updateAdminRule("1", new AdminRuleProperties());
         });
     }
 

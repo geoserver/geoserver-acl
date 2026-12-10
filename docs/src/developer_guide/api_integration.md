@@ -52,6 +52,14 @@ Requests presenting a role listed in `acl.security.headers.admin-roles` (default
 #### Update Rule
 **PATCH** `/api/rules/id/{id}`
 
+The body holds the properties to change, and the others keep their values:
+
+```json
+{
+  "layer": "rivers"
+}
+```
+
 #### Delete Rule
 **DELETE** `/api/rules/id/{id}`
 

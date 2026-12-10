@@ -109,10 +109,12 @@
               </configOptions>
               <importMappings>
                 <importMapping>Rule=org.geoserver.acl.webapi.v1.model.Rule</importMapping>
+                <importMapping>RuleProperties=org.geoserver.acl.webapi.v1.model.RuleProperties</importMapping>
                 <importMapping>RuleLimits=org.geoserver.acl.webapi.v1.model.RuleLimits</importMapping>
                 <importMapping>LayerDetails=org.geoserver.acl.webapi.v1.model.LayerDetails</importMapping>
                 <importMapping>RuleFilter=org.geoserver.acl.webapi.v1.model.RuleFilter</importMapping>
                 <importMapping>AdminRule=org.geoserver.acl.webapi.v1.model.AdminRule</importMapping>
+                <importMapping>AdminRuleProperties=org.geoserver.acl.webapi.v1.model.AdminRuleProperties</importMapping>
                 <importMapping>AdminRuleFilter=org.geoserver.acl.webapi.v1.model.AdminRuleFilter</importMapping>
                 <importMapping>InsertPosition=org.geoserver.acl.webapi.v1.model.InsertPosition</importMapping>
               </importMappings>

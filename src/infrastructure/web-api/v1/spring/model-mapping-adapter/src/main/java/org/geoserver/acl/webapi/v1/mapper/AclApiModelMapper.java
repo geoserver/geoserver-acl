@@ -86,12 +86,22 @@ public class AclApiModelMapper {
         return DomainMappers.adminRuleApiMapper().toApi(model);
     }
 
+    public org.geoserver.acl.webapi.v1.model.AdminRuleProperties toApiProperties(AdminRule model) {
+        org.geoserver.acl.webapi.v1.model.AdminRule apiRule = toApi(model);
+        return DomainMappers.adminRuleApiMapper().toProperties(apiRule);
+    }
+
     public Rule toModel(org.geoserver.acl.webapi.v1.model.Rule dto) {
         return DomainMappers.ruleApiMapper().toModel(dto);
     }
 
     public org.geoserver.acl.webapi.v1.model.Rule toApi(Rule model) {
         return DomainMappers.ruleApiMapper().toApi(model);
+    }
+
+    public org.geoserver.acl.webapi.v1.model.RuleProperties toApiProperties(Rule model) {
+        org.geoserver.acl.webapi.v1.model.Rule apiRule = toApi(model);
+        return DomainMappers.ruleApiMapper().toProperties(apiRule);
     }
 
     public LayerDetails toModel(org.geoserver.acl.webapi.v1.model.LayerDetails layerDetails) {

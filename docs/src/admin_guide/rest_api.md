@@ -65,17 +65,16 @@ The response holds the new rule with its id. A property left out of a rule match
 
 ### Update a Rule
 
-`PATCH` changes the properties given in the body and keeps the others. The body must include `priority` and `access`, even when they do not change:
+`PATCH` changes the properties given in the body and keeps the others. This request turns a rule into a `DENY` rule:
 
 ```bash
 curl -u admin:s3cr3t -X PATCH \
   http://localhost:8080/acl/api/rules/id/<id> \
   -H 'Content-Type: application/json' \
-  -d '{
-    "priority": 100,
-    "access": "DENY"
-  }'
+  -d '{"access": "DENY"}'
 ```
+
+A property set to `null` is cleared, and a cleared matching property, such as `layer`, matches any value. `priority` and `access` cannot be `null`.
 
 ### Delete a Rule
 

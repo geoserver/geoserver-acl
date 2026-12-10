@@ -47,8 +47,9 @@ class AdminRuleRepositoryClientAdaptor implements AdminRuleRepository {
     public AdminRule save(AdminRule rule) {
         Objects.requireNonNull(rule.id(), "AdminRule has no id");
         try {
+            org.geoserver.acl.webapi.v1.model.AdminRuleProperties properties = mapper.toApiProperties(rule);
             org.geoserver.acl.webapi.v1.model.AdminRule response;
-            response = apiClient.updateAdminRule(rule.id(), mapper.toApi(rule));
+            response = apiClient.updateAdminRule(rule.id(), properties);
             return mapper.toModel(response);
         } catch (HttpClientErrorException.Conflict c) {
             throw new AdminRuleIdentifierConflictException(reason(c), c);

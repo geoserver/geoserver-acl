@@ -53,7 +53,11 @@ public abstract class ApiImplSupport<D, T> {
         return apiModelMapper.toModel(filter);
     }
 
-    public T mergePatch(final T orig) {
+    /**
+     * Applies the request body to the API representation of {@code orig}. The properties present in the body replace
+     * those of {@code orig}, including the ones set to null, and the others keep their values.
+     */
+    public D mergePatch(final T orig) {
         D merged;
         try {
             RequestBodyBufferingServletRequest bufferedRequest =
@@ -68,7 +72,7 @@ public abstract class ApiImplSupport<D, T> {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        return toModel(merged);
+        return merged;
     }
 
     public <R> ResponseEntity<R> error(HttpStatus code, String reason) {
