@@ -47,4 +47,22 @@ class AdminRuleAdminServiceImplTest {
         assertThat(service.get(rule.id()))
                 .hasValueSatisfying(r -> assertThat(r.priority()).isEqualTo(2));
     }
+
+    @Test
+    void updateUnknownRule() {
+        AdminRule deleted = service.insert(AdminRule.user().withWorkspace("ws1"));
+        service.delete(deleted.id());
+
+        AdminRuleNotFoundException e = assertThrows(AdminRuleNotFoundException.class, () -> service.update(deleted));
+        assertThat(e).hasMessage("AdminRule " + deleted.id() + " does not exist");
+    }
+
+    @Test
+    void swapUnknownRule() {
+        AdminRule r1 = service.insert(AdminRule.user().withWorkspace("ws1"));
+        AdminRule deleted = service.insert(AdminRule.user().withWorkspace("ws2"));
+        service.delete(deleted.id());
+
+        assertThrows(AdminRuleNotFoundException.class, () -> service.swap(r1.id(), deleted.id()));
+    }
 }

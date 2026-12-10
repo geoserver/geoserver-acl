@@ -101,7 +101,7 @@ public class MemoryAdminRuleRepository extends MemoryPriorityRepository<AdminRul
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException("Invalid id");
         }
-        return findById(id).orElseThrow(() -> new IllegalArgumentException("AdminRule " + id + " does not exist"));
+        return findById(id).orElseThrow(() -> new AdminRuleNotFoundException("AdminRule " + id + " does not exist"));
     }
 
     /**

@@ -16,6 +16,7 @@ import org.geoserver.acl.config.persistence.jpa.JPAIntegrationConfiguration;
 import org.geoserver.acl.domain.adminrules.AdminRule;
 import org.geoserver.acl.domain.adminrules.AdminRuleIdentifier;
 import org.geoserver.acl.domain.adminrules.AdminRuleIdentifierConflictException;
+import org.geoserver.acl.domain.adminrules.AdminRuleNotFoundException;
 import org.geoserver.acl.domain.adminrules.AdminRuleRepository;
 import org.geoserver.acl.domain.adminrules.InsertPosition;
 import org.geoserver.acl.domain.filter.RuleQuery;
@@ -94,7 +95,7 @@ class AdminRuleRepositoryJpaAdaptorTest {
         AdminRule deleted = repo.create(AdminRule.user().withPriority(2).withWorkspace("ws"), InsertPosition.FIXED);
         repo.deleteById(deleted.id());
 
-        String reason = assertThrows(IllegalArgumentException.class, () -> repo.swap(r1.id(), deleted.id()))
+        String reason = assertThrows(AdminRuleNotFoundException.class, () -> repo.swap(r1.id(), deleted.id()))
                 .getMessage();
         assertThat(reason).isEqualTo("AdminRule " + deleted.id() + " does not exist");
     }

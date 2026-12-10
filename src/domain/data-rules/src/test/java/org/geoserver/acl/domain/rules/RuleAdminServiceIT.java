@@ -230,8 +230,8 @@ public class RuleAdminServiceIT {
         assertThat(ruleAdminService.delete(r2.id())).isTrue();
         assertThat(ruleAdminService.delete(r2.id())).isFalse();
 
-        assertThrows(IllegalArgumentException.class, () -> ruleAdminService.getLayerDetails(r1));
-        assertThrows(IllegalArgumentException.class, () -> ruleAdminService.getLayerDetails(r2));
+        assertThrows(RuleNotFoundException.class, () -> ruleAdminService.getLayerDetails(r1));
+        assertThrows(RuleNotFoundException.class, () -> ruleAdminService.getLayerDetails(r2));
     }
 
     @Test
@@ -424,7 +424,7 @@ public class RuleAdminServiceIT {
         final String id = r2.id();
         ruleAdminService.delete(id);
 
-        ex = assertThrows(expectedType, () -> ruleAdminService.setAllowedStyles(id, styles));
+        ex = assertThrows(RuleNotFoundException.class, () -> ruleAdminService.setAllowedStyles(id, styles));
         assertThat(ex.getMessage()).contains("Rule " + id + " does not exist");
 
         Rule ruleWithNoLayer = ruleAdminService.insert(Rule.deny());
@@ -485,7 +485,7 @@ public class RuleAdminServiceIT {
         final String id = deny.id();
         ruleAdminService.delete(id);
 
-        ex = assertThrows(expectedType, () -> ruleAdminService.setLayerDetails(id, details1));
+        ex = assertThrows(RuleNotFoundException.class, () -> ruleAdminService.setLayerDetails(id, details1));
         assertThat(ex.getMessage()).contains("Rule " + id + " does not exist");
 
         Rule allowWithNoLayer =
@@ -539,7 +539,7 @@ public class RuleAdminServiceIT {
 
         final Rule deleted = r2;
         assertTrue(ruleAdminService.delete(deleted.id()));
-        String msg = assertThrows(IllegalArgumentException.class, () -> ruleAdminService.update(deleted))
+        String msg = assertThrows(RuleNotFoundException.class, () -> ruleAdminService.update(deleted))
                 .getMessage();
         assertThat(msg).contains("Rule " + deleted.id() + " does not exist");
     }
@@ -652,7 +652,7 @@ public class RuleAdminServiceIT {
         assertThat(ex.getMessage()).contains("Rule is not of LIMIT type");
 
         ruleAdminService.delete(deny.id());
-        ex = assertThrows(IllegalArgumentException.class, () -> ruleAdminService.setLimits(deny.id(), limits));
+        ex = assertThrows(RuleNotFoundException.class, () -> ruleAdminService.setLimits(deny.id(), limits));
         assertThat(ex.getMessage()).contains("Rule " + deny.id() + " does not exist");
 
         ruleAdminService.setLimits(limit.id(), limits);
@@ -713,11 +713,10 @@ public class RuleAdminServiceIT {
         ruleAdminService.delete(deleted.id());
 
         String reason = assertThrows(
-                        IllegalArgumentException.class, () -> ruleAdminService.swapPriority(deleted.id(), r1.id()))
+                        RuleNotFoundException.class, () -> ruleAdminService.swapPriority(deleted.id(), r1.id()))
                 .getMessage();
         assertThat(reason).contains("Rule " + deleted.id() + " does not exist");
-        reason = assertThrows(
-                        IllegalArgumentException.class, () -> ruleAdminService.swapPriority(r1.id(), deleted.id()))
+        reason = assertThrows(RuleNotFoundException.class, () -> ruleAdminService.swapPriority(r1.id(), deleted.id()))
                 .getMessage();
         assertThat(reason).contains("Rule " + deleted.id() + " does not exist");
 

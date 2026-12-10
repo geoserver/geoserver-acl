@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import org.geoserver.acl.domain.adminrules.AdminRule;
 import org.geoserver.acl.domain.adminrules.AdminRuleAdminService;
 import org.geoserver.acl.domain.adminrules.AdminRuleFilter;
+import org.geoserver.acl.domain.adminrules.AdminRuleNotFoundException;
 import org.geoserver.acl.domain.filter.RuleQuery;
 import org.geoserver.acl.it.webapi.support.ClientContextSupport;
 import org.geoserver.acl.it.webapi.support.IntegrationTestsApplication;
@@ -67,7 +68,7 @@ class AdminRuleAdminServiceApiIT {
     @Test
     void updateUnknownRule() {
         AdminRule rule = AdminRule.user().withId("1").withWorkspace("ws");
-        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> service.update(rule));
+        AdminRuleNotFoundException e = assertThrows(AdminRuleNotFoundException.class, () -> service.update(rule));
         assertThat(e).hasMessage("AdminRule 1 does not exist");
     }
 
@@ -76,6 +77,14 @@ class AdminRuleAdminServiceApiIT {
         AdminRule rule = AdminRule.user().withId("zz").withWorkspace("ws");
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> service.update(rule));
         assertThat(e).hasMessage("Invalid id: zz");
+    }
+
+    @Test
+    void swapUnknownRule() {
+        AdminRule rule = service.insert(AdminRule.user().withWorkspace("ws"));
+        AdminRuleNotFoundException e =
+                assertThrows(AdminRuleNotFoundException.class, () -> service.swap(rule.id(), "ffff"));
+        assertThat(e).hasMessage("AdminRule ffff does not exist");
     }
 
     @Test

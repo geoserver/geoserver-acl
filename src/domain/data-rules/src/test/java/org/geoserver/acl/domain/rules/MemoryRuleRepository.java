@@ -211,7 +211,7 @@ public class MemoryRuleRepository extends MemoryPriorityRepository<Rule> impleme
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException("Invalid id");
         }
-        return findById(id).orElseThrow(() -> new IllegalArgumentException("Rule " + id + " does not exist"));
+        return findById(id).orElseThrow(() -> new RuleNotFoundException("Rule " + id + " does not exist"));
     }
 
     @Override

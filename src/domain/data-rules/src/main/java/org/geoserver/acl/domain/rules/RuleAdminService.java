@@ -91,7 +91,8 @@ public interface RuleAdminService {
      *
      * @param rule the rule to update (must have an id)
      * @return the updated rule with normalized identifiers
-     * @throws IllegalArgumentException if the rule has no id or does not exist
+     * @throws IllegalArgumentException if the rule has no id
+     * @throws RuleNotFoundException if the rule does not exist
      * @throws RuleIdentifierConflictException if the update would create an identifier conflict
      */
     Rule update(Rule rule);
@@ -113,7 +114,7 @@ public interface RuleAdminService {
      *
      * @param id1 first rule id
      * @param id2 second rule id
-     * @throws IllegalArgumentException if either rule does not exist
+     * @throws RuleNotFoundException if either rule does not exist
      */
     void swapPriority(String id1, String id2);
 
@@ -187,7 +188,8 @@ public interface RuleAdminService {
      *
      * @param ruleId the rule id
      * @param limits spatial and access restrictions to apply
-     * @throws IllegalArgumentException if the rule does not exist or is not a LIMIT rule
+     * @throws RuleNotFoundException if the rule does not exist
+     * @throws IllegalArgumentException if the rule is not a LIMIT rule
      */
     void setLimits(String ruleId, RuleLimits limits);
 
@@ -204,7 +206,8 @@ public interface RuleAdminService {
      *
      * @param ruleId the rule id
      * @return layer details if the rule has a layer specified, empty otherwise
-     * @throws IllegalArgumentException if the rule does not exist or has no layer specified
+     * @throws RuleNotFoundException if the rule does not exist
+     * @throws IllegalArgumentException if the rule has no layer specified
      */
     Optional<LayerDetails> getLayerDetails(String ruleId);
 
@@ -213,8 +216,8 @@ public interface RuleAdminService {
      *
      * @param ruleId the rule id
      * @param detailsNew layer access details (attributes, CQL, styles, spatial filters)
-     * @throws IllegalArgumentException if the rule does not exist, or if details are provided but
-     *     the rule is not an ALLOW rule
+     * @throws RuleNotFoundException if the rule does not exist
+     * @throws IllegalArgumentException if details are provided but the rule is not an ALLOW rule
      */
     void setLayerDetails(String ruleId, LayerDetails detailsNew);
 
@@ -223,7 +226,8 @@ public interface RuleAdminService {
      *
      * @param ruleId the rule id
      * @param styles set of style names to allow
-     * @throws IllegalArgumentException if the rule does not exist or has no layer specified
+     * @throws RuleNotFoundException if the rule does not exist
+     * @throws IllegalArgumentException if the rule has no layer specified
      */
     void setAllowedStyles(String ruleId, Set<String> styles);
 
@@ -232,7 +236,8 @@ public interface RuleAdminService {
      *
      * @param ruleId the rule id
      * @return set of allowed style names, empty if no restrictions
-     * @throws IllegalArgumentException if the rule does not exist or has no layer specified
+     * @throws RuleNotFoundException if the rule does not exist
+     * @throws IllegalArgumentException if the rule has no layer specified
      */
     Set<String> getAllowedStyles(String ruleId);
 

@@ -18,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 import org.geoserver.acl.domain.filter.RuleQuery;
 import org.geoserver.acl.domain.rules.RuleAdminService;
 import org.geoserver.acl.domain.rules.RuleIdentifierConflictException;
+import org.geoserver.acl.domain.rules.RuleNotFoundException;
 import org.geoserver.acl.webapi.v1.model.InsertPosition;
 import org.geoserver.acl.webapi.v1.model.LayerDetails;
 import org.geoserver.acl.webapi.v1.model.Rule;
@@ -153,6 +154,8 @@ public class DataRulesApiDelegateImpl implements DataRulesApiDelegate {
     public ResponseEntity<Void> setRuleAllowedStyles(@NonNull String id, Set<String> requestBody) {
         try {
             service.setAllowedStyles(id, requestBody);
+        } catch (RuleNotFoundException e) {
+            return support.error(NOT_FOUND, e.getMessage());
         } catch (IllegalArgumentException e) {
             return support.error(BAD_REQUEST, e.getMessage());
         }
@@ -166,6 +169,8 @@ public class DataRulesApiDelegateImpl implements DataRulesApiDelegate {
             LayerDetails details =
                     service.getLayerDetails(id).map(support::toApi).orElse(null);
             return ResponseEntity.status(details == null ? NO_CONTENT : OK).body(details);
+        } catch (RuleNotFoundException e) {
+            return support.error(NOT_FOUND, e.getMessage());
         } catch (IllegalArgumentException e) {
             return support.error(BAD_REQUEST, e.getMessage());
         }
@@ -178,6 +183,8 @@ public class DataRulesApiDelegateImpl implements DataRulesApiDelegate {
             org.geoserver.acl.domain.rules.LayerDetails ld = support.toModel(layerDetails);
             service.setLayerDetails(id, ld);
             return ResponseEntity.status(NO_CONTENT).build();
+        } catch (RuleNotFoundException e) {
+            return support.error(NOT_FOUND, e.getMessage());
         } catch (IllegalArgumentException e) {
             return support.error(BAD_REQUEST, e.getMessage());
         }
@@ -189,6 +196,8 @@ public class DataRulesApiDelegateImpl implements DataRulesApiDelegate {
         try {
             service.setLimits(id, support.toModel(ruleLimits));
             return ResponseEntity.status(NO_CONTENT).build();
+        } catch (RuleNotFoundException e) {
+            return support.error(NOT_FOUND, e.getMessage());
         } catch (IllegalArgumentException e) {
             return support.error(BAD_REQUEST, e.getMessage());
         }
@@ -211,6 +220,8 @@ public class DataRulesApiDelegateImpl implements DataRulesApiDelegate {
         try {
             service.swapPriority(id, id2);
             return ResponseEntity.status(NO_CONTENT).build();
+        } catch (RuleNotFoundException e) {
+            return support.error(NOT_FOUND, e.getMessage());
         } catch (IllegalArgumentException e) {
             return support.error(BAD_REQUEST, e.getMessage());
         }
