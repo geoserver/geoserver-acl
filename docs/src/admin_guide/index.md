@@ -16,7 +16,6 @@ GeoServer ACL consists of two main components:
 These components can be deployed in various configurations:
 
 - **Standalone**: The ACL Service runs independently, and one or more GeoServer instances connect to it
-- **Embedded**: For simpler deployments, the ACL Service can be embedded within GeoServer
 - **Cloud Native**: The ACL Service can be deployed as part of a GeoServer Cloud infrastructure
 
 ## Administrative Capabilities
