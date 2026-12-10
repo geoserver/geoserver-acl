@@ -16,6 +16,7 @@ import org.geoserver.acl.api.server.rules.DataRulesApiImpl;
 import org.geoserver.acl.api.server.rules.WorkspaceAdminRulesApiImpl;
 import org.geoserver.acl.api.server.support.DataRulesApiSupport;
 import org.geoserver.acl.api.server.support.RequestBodyBufferingServletFilter;
+import org.geoserver.acl.api.server.support.RulesApiExceptionHandler;
 import org.geoserver.acl.api.server.support.WorkspaceAdminRulesApiSupport;
 import org.geoserver.acl.config.domain.AdminRuleAdminServiceConfiguration;
 import org.geoserver.acl.config.domain.AuthorizationServiceConfiguration;
@@ -50,6 +51,11 @@ public class RulesApiConfiguration {
     @Bean
     WorkspaceAdminRulesApiController adminRulesApiController(WorkspaceAdminRulesApiDelegate delegate) {
         return new WorkspaceAdminRulesApiController(delegate);
+    }
+
+    @Bean
+    RulesApiExceptionHandler rulesApiExceptionHandler() {
+        return new RulesApiExceptionHandler();
     }
 
     @Bean
