@@ -407,6 +407,8 @@ paths:
             application/x-jackson-smile:
               schema:
                 type: integer
+        '400':
+          description: The offset is below 1
         '404':
           description: Not found
   /adminrules:
@@ -654,6 +656,8 @@ paths:
             application/json:
               schema:
                 type: integer
+        '400':
+          description: The offset is below 1
         '404':
           description: Not found
 
