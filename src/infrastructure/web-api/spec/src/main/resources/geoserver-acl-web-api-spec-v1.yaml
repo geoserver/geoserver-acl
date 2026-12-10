@@ -202,6 +202,8 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/Rule'
+        '400':
+          description: The id is malformed
         '404':
           description: No rule exists with the specified ID
     patch:
@@ -226,7 +228,7 @@ paths:
         '200':
           $ref: '#/components/responses/Rule'
         '400':
-          description: Invalid request body or field values
+          description: The id is malformed, or the request body has invalid values
         '404':
           description: No rule exists with the specified ID
         '409':
@@ -242,6 +244,8 @@ paths:
       responses:
         '200':
           description: Rule successfully deleted
+        '400':
+          description: The id is malformed
         '404':
           description: No rule exists with the specified ID
   /rules/id/{id}/exists:
@@ -263,6 +267,8 @@ paths:
             application/x-jackson-smile:
               schema:
                 type: boolean
+        '400':
+          description: The id is malformed
 
   /rules/id/{id}/layer-details:
     parameters:
@@ -542,6 +548,8 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/AdminRule'
+        '400':
+          description: The id is malformed
         '404':
           description: Not found
     patch:
@@ -561,7 +569,7 @@ paths:
         '200':
           $ref: '#/components/responses/AdminRule'
         '400':
-          description: Bad request body
+          description: The id is malformed, or the request body is invalid
         '404':
           description: Not found
         '409':
@@ -573,6 +581,8 @@ paths:
       responses:
         '200':
           description: OK
+        '400':
+          description: The id is malformed
         '404':
           description: Not found
   /adminrules/id/{id}/exists:
@@ -593,6 +603,8 @@ paths:
             application/x-jackson-smile:
               schema:
                 type: boolean
+        '400':
+          description: The id is malformed
 
   /adminrules/id/{id}/swapwith/{id2}:
     parameters:
@@ -610,6 +622,8 @@ paths:
       responses:
         '204':
           description: Updated
+        '400':
+          description: An id is malformed
         '404':
           description: Not found
   /adminrules/shift:
