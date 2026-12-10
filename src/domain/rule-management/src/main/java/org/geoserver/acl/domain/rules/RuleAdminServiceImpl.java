@@ -189,7 +189,12 @@ public class RuleAdminServiceImpl implements RuleAdminService {
 
     @Override
     public int deleteAll() {
-        return ruleRepository.deleteAll();
+        String[] storedIds = ruleRepository.findAll().map(Rule::getId).toArray(String[]::new);
+        int deleted = ruleRepository.deleteAll();
+        if (storedIds.length > 0) {
+            eventPublisher.accept(RuleEvent.deleted(storedIds));
+        }
+        return deleted;
     }
 
     @Override
