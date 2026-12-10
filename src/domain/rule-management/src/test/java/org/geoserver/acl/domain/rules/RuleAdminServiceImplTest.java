@@ -19,6 +19,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -158,6 +159,29 @@ class RuleAdminServiceImplTest {
         verify(repository, times(1)).deleteById("1");
         verify(repository, times(1)).deleteById("2");
         verifyNoMoreInteractions(repository);
+    }
+
+    @Test
+    void deleteAllPublishesIds() {
+        List<RuleEvent> events = new ArrayList<>();
+        service.setEventPublisher(events::add);
+        when(repository.findAll())
+                .thenReturn(Stream.of(Rule.allow().withId("r1"), Rule.deny().withId("r2")));
+        when(repository.deleteAll()).thenReturn(2);
+
+        assertThat(service.deleteAll()).isEqualTo(2);
+        assertThat(events).containsExactly(RuleEvent.deleted("r1", "r2"));
+    }
+
+    // a rule event names at least one rule
+    @Test
+    void deleteAllWithoutRules() {
+        List<RuleEvent> events = new ArrayList<>();
+        service.setEventPublisher(events::add);
+        when(repository.findAll()).thenReturn(Stream.empty());
+
+        assertThat(service.deleteAll()).isZero();
+        assertThat(events).isEmpty();
     }
 
     @Test
