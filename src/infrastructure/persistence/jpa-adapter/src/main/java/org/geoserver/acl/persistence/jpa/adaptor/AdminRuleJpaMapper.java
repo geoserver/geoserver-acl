@@ -45,7 +45,11 @@ public interface AdminRuleJpaMapper {
     }
 
     static Long decodeId(String id) {
-        return id == null ? null : Long.decode("0x" + id);
+        try {
+            return id == null ? null : Long.decode("0x" + id);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Invalid id: " + id, e);
+        }
     }
 
     @Mapping(target = "createdBy", ignore = true)
