@@ -15,6 +15,7 @@ import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import org.geoserver.acl.api.it.support.IntegrationTestsApplication;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -62,6 +63,14 @@ class RulesApiExceptionHandlerIT {
 
         assertThat(response.statusCode()).isEqualTo(400);
         assertThat(response.headers().firstValue("X-Reason")).hasValue("Invalid id: zz");
+    }
+
+    @Test
+    void swapUnknownAdminRule() throws IOException, InterruptedException {
+        HttpResponse<Void> response = send("POST", "/adminrules/id/ffff/swapwith/fffe", null);
+
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(response.headers().firstValue("X-Reason")).hasValue("AdminRule ffff does not exist");
     }
 
     private HttpResponse<Void> send(String method, String path, String body) throws IOException, InterruptedException {

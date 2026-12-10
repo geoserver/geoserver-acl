@@ -12,7 +12,6 @@ import com.querydsl.core.types.OrderSpecifier;
 import com.querydsl.core.types.Predicate;
 import com.querydsl.jpa.impl.JPAQuery;
 import java.util.List;
-import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -22,7 +21,6 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 import javax.persistence.EntityManager;
-import javax.persistence.EntityNotFoundException;
 import lombok.NonNull;
 import lombok.Setter;
 import org.geoserver.acl.domain.adminrules.AdminRule;
@@ -268,13 +266,9 @@ public class AdminRuleRepositoryJpaAdaptor implements AdminRuleRepository {
     }
 
     private org.geoserver.acl.jpa.model.AdminRule getOrThrowIAE(@NonNull String ruleId) {
-        org.geoserver.acl.jpa.model.AdminRule rule;
-        try {
-            rule = jparepo.getReferenceById(decodeId(ruleId));
-        } catch (EntityNotFoundException e) {
-            throw new NoSuchElementException("AdminRule " + ruleId + " does not exist");
-        }
-        return rule;
+        Long id = decodeId(ruleId);
+        return jparepo.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("AdminRule " + ruleId + " does not exist"));
     }
 
     private Optional<AdminRule> findDup(AdminRule rule) {

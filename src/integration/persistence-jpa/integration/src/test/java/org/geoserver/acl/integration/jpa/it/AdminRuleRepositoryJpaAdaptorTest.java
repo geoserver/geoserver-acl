@@ -88,6 +88,17 @@ class AdminRuleRepositoryJpaAdaptorTest {
     }
 
     @Test
+    void swapUnknownRule() {
+        AdminRule r1 = repo.create(AdminRule.user().withPriority(1), InsertPosition.FIXED);
+        AdminRule deleted = repo.create(AdminRule.user().withPriority(2).withWorkspace("ws"), InsertPosition.FIXED);
+        repo.deleteById(deleted.getId());
+
+        String reason = assertThrows(IllegalArgumentException.class, () -> repo.swap(r1.getId(), deleted.getId()))
+                .getMessage();
+        assertThat(reason).isEqualTo("AdminRule " + deleted.getId() + " does not exist");
+    }
+
+    @Test
     void count() {
         assertThat(repo.count()).isZero();
         AdminRule r1 = AdminRule.admin().withPriority(1);
