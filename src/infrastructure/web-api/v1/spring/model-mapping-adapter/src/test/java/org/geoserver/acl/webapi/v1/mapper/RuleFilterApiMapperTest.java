@@ -5,6 +5,7 @@
 package org.geoserver.acl.webapi.v1.mapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
@@ -51,6 +52,15 @@ class RuleFilterApiMapperTest {
     void testRoles_any() {
         filter.getRole().setHeuristically("*");
         assertEquals(FilterType.ANY, filter.getRole().getType());
+        testRoundtrip(filter);
+    }
+
+    // the API spec accepts only an address range as value, and the service rejects "*"
+    @Test
+    void testSourceAddress_any() {
+        filter.getSourceAddress().setHeuristically("*");
+        assertEquals(FilterType.ANY, filter.getSourceAddress().getType());
+        assertNull(mapper.toApi(filter).getSourceAddress().getValue());
         testRoundtrip(filter);
     }
 

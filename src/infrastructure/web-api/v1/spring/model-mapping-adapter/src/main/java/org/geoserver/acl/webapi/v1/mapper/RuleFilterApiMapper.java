@@ -180,7 +180,7 @@ class RuleFilterApiMapper {
             case DEFAULT:
                 return null;
             case ANY:
-                return new AddressRangeFilter().value("*");
+                return new AddressRangeFilter();
             case NAMEVALUE:
                 AddressRangeFilter value = new AddressRangeFilter().value(filter.getAddress());
                 if (!filter.isIncludeDefault()) {
