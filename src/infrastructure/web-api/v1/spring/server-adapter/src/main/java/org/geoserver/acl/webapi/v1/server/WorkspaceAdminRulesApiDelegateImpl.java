@@ -8,6 +8,7 @@ import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.CREATED;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
+import static org.springframework.http.HttpStatus.NO_CONTENT;
 import static org.springframework.http.HttpStatus.OK;
 
 import java.util.List;
@@ -143,7 +144,7 @@ public class WorkspaceAdminRulesApiDelegateImpl implements WorkspaceAdminRulesAp
     @IsAdmin
     public @Override ResponseEntity<Void> swapAdminRules(@NonNull String id, @NonNull String id2) {
         service.swap(id, id2);
-        return ResponseEntity.status(OK).build();
+        return ResponseEntity.status(NO_CONTENT).build();
     }
 
     @IsAdmin
