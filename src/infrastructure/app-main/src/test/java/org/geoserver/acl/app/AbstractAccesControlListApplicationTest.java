@@ -12,6 +12,8 @@ import org.geoserver.acl.webapi.v1.model.GrantType;
 import org.geoserver.acl.webapi.v1.model.Rule;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -105,6 +107,16 @@ abstract class AbstractAccesControlListApplicationTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(response.getBody().getPriority()).isPositive();
         assertThat(response.getBody().getAccess()).isEqualTo(GrantType.DENY);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/rules/shift", "/api/adminrules/shift"})
+    void shiftByZeroIsBadRequest(String path) {
+        loginAsAdmin();
+        ResponseEntity<String> response = post(path + "?priorityStart=1&offset=0", "", String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getHeaders().getFirst("X-Reason")).endsWith("must be greater than or equal to 1");
     }
 
     protected void loginAsAdmin() {
