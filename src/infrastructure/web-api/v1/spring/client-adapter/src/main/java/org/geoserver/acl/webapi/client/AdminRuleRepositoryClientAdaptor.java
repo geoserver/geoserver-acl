@@ -6,6 +6,7 @@ package org.geoserver.acl.webapi.client;
 
 import static org.geoserver.acl.webapi.client.ClientExceptionHelper.reason;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -36,6 +37,8 @@ class AdminRuleRepositoryClientAdaptor implements AdminRuleRepository {
             return mapper.toModel(result);
         } catch (HttpClientErrorException.Conflict c) {
             throw new AdminRuleIdentifierConflictException(reason(c), c);
+        } catch (HttpClientErrorException.BadRequest e) {
+            throw new IllegalArgumentException(reason(e), e);
         }
     }
 
@@ -48,6 +51,8 @@ class AdminRuleRepositoryClientAdaptor implements AdminRuleRepository {
             return mapper.toModel(response);
         } catch (HttpClientErrorException.Conflict c) {
             throw new AdminRuleIdentifierConflictException(reason(c), c);
+        } catch (HttpClientErrorException.BadRequest | HttpClientErrorException.NotFound e) {
+            throw new IllegalArgumentException(reason(e), e);
         }
     }
 
@@ -76,7 +81,13 @@ class AdminRuleRepositoryClientAdaptor implements AdminRuleRepository {
 
         Integer limit = query.getLimit();
         String nextCursor = query.getNextId();
-        return apiClient.findAdminRules(limit, nextCursor, filter).stream().map(this::map);
+        List<org.geoserver.acl.webapi.v1.model.AdminRule> rules;
+        try {
+            rules = apiClient.findAdminRules(limit, nextCursor, filter);
+        } catch (HttpClientErrorException.BadRequest e) {
+            throw new IllegalArgumentException(reason(e), e);
+        }
+        return rules.stream().map(this::map);
     }
 
     @Override
@@ -87,6 +98,8 @@ class AdminRuleRepositoryClientAdaptor implements AdminRuleRepository {
             found = apiClient.findFirstAdminRule(map(adminRuleFilter));
         } catch (HttpClientErrorException.NotFound e) {
             found = null;
+        } catch (HttpClientErrorException.BadRequest e) {
+            throw new IllegalArgumentException(reason(e), e);
         }
 
         return Optional.ofNullable(found).map(this::map);
@@ -99,17 +112,29 @@ class AdminRuleRepositoryClientAdaptor implements AdminRuleRepository {
 
     @Override
     public int count(AdminRuleFilter filter) {
-        return apiClient.countAdminRules(map(filter));
+        try {
+            return apiClient.countAdminRules(map(filter));
+        } catch (HttpClientErrorException.BadRequest e) {
+            throw new IllegalArgumentException(reason(e), e);
+        }
     }
 
     @Override
     public int shiftPriority(long priorityStart, long offset) {
-        return apiClient.shiftAdminRulesByPriority(priorityStart, offset);
+        try {
+            return apiClient.shiftAdminRulesByPriority(priorityStart, offset);
+        } catch (HttpClientErrorException.BadRequest e) {
+            throw new IllegalArgumentException(reason(e), e);
+        }
     }
 
     @Override
     public void swap(@NonNull String id1, @NonNull String id2) {
-        apiClient.swapAdminRules(id1, id2);
+        try {
+            apiClient.swapAdminRules(id1, id2);
+        } catch (HttpClientErrorException.BadRequest e) {
+            throw new IllegalArgumentException(reason(e), e);
+        }
     }
 
     @Override
