@@ -156,7 +156,7 @@ public class DataRulesApiDelegateImpl implements DataRulesApiDelegate {
         } catch (IllegalArgumentException e) {
             return support.error(BAD_REQUEST, e.getMessage());
         }
-        return ResponseEntity.status(OK).build();
+        return ResponseEntity.status(NO_CONTENT).build();
     }
 
     @Override
@@ -177,7 +177,7 @@ public class DataRulesApiDelegateImpl implements DataRulesApiDelegate {
         try {
             org.geoserver.acl.domain.rules.LayerDetails ld = support.toModel(layerDetails);
             service.setLayerDetails(id, ld);
-            return ResponseEntity.status(OK).build();
+            return ResponseEntity.status(NO_CONTENT).build();
         } catch (IllegalArgumentException e) {
             return support.error(BAD_REQUEST, e.getMessage());
         }

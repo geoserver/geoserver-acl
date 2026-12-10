@@ -6,6 +6,7 @@ package org.geoserver.acl.webapi.v1.server.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
@@ -16,6 +17,7 @@ import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.CREATED;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
+import static org.springframework.http.HttpStatus.NO_CONTENT;
 import static org.springframework.http.HttpStatus.OK;
 
 import java.util.List;
@@ -30,6 +32,7 @@ import org.geoserver.acl.domain.rules.Rule;
 import org.geoserver.acl.domain.rules.RuleAdminService;
 import org.geoserver.acl.domain.rules.RuleFilter;
 import org.geoserver.acl.domain.rules.RuleIdentifierConflictException;
+import org.geoserver.acl.webapi.v1.model.LayerDetails;
 import org.geoserver.acl.webapi.v1.model.SetFilter;
 import org.geoserver.acl.webapi.v1.model.TextFilter;
 import org.geoserver.acl.webapi.v1.server.DataRulesApiDelegateImpl;
@@ -229,8 +232,16 @@ class RulesApiImpTest {
         clearInvocations(rules);
 
         assertThat(api.setRuleAllowedStyles("id1", Set.of("s1", "s2")).getStatusCode())
-                .isEqualTo(OK);
+                .isEqualTo(NO_CONTENT);
 
         verify(rules, times(1)).setAllowedStyles("id1", Set.of("s1", "s2"));
+    }
+
+    @Test
+    void testSetRuleLayerDetails() {
+        ResponseEntity<Void> response = api.setRuleLayerDetails("id1", new LayerDetails());
+
+        assertThat(response.getStatusCode()).isEqualTo(NO_CONTENT);
+        verify(rules, times(1)).setLayerDetails(eq("id1"), any());
     }
 }

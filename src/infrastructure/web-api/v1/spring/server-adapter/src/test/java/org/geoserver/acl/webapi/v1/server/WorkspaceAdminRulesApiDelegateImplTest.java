@@ -6,7 +6,9 @@ package org.geoserver.acl.webapi.v1.server;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.http.HttpStatus.NO_CONTENT;
 
 import java.util.List;
 import java.util.stream.Stream;
@@ -38,6 +40,14 @@ class WorkspaceAdminRulesApiDelegateImplTest {
         List<String> ids = page.getBody().stream().map(AdminRule::getId).toList();
         assertThat(ids).containsExactly("r1", "r2");
         assertThat(page.getHeaders().getFirst("X-ACL-NEXTCURSOR")).isEqualTo("r3");
+    }
+
+    @Test
+    void swapAnswersNoContent() {
+        ResponseEntity<Void> response = api.swapAdminRules("r1", "r2");
+
+        assertThat(response.getStatusCode()).isEqualTo(NO_CONTENT);
+        verify(adminRules).swap("r1", "r2");
     }
 
     private org.geoserver.acl.domain.adminrules.AdminRule stored(String id, long priority) {
