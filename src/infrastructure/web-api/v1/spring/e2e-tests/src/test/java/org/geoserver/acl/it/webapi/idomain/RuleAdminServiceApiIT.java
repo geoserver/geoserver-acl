@@ -4,13 +4,18 @@
  */
 package org.geoserver.acl.it.webapi.idomain;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import org.geoserver.acl.domain.filter.RuleQuery;
 import org.geoserver.acl.domain.rules.RuleAdminService;
 import org.geoserver.acl.domain.rules.RuleAdminServiceIT;
+import org.geoserver.acl.domain.rules.RuleFilter;
 import org.geoserver.acl.it.webapi.support.ClientContextSupport;
 import org.geoserver.acl.it.webapi.support.IntegrationTestsApplication;
 import org.geoserver.acl.persistence.jpa.domain.JpaRuleRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
@@ -51,5 +56,18 @@ class RuleAdminServiceApiIT extends RuleAdminServiceIT {
     @AfterEach
     void tearDown() {
         clientContext.close();
+    }
+
+    // the API spec accepts only an IPv4 address or range in an address filter
+    @Test
+    void queryMalformedAddress() {
+        RuleQuery<RuleFilter> query = RuleQuery.of(RuleFilter.any().setSourceAddress("BADIP"));
+        assertThrows(IllegalArgumentException.class, () -> ruleAdminService.getAll(query));
+    }
+
+    @Test
+    void countMalformedAddress() {
+        RuleFilter filter = RuleFilter.any().setSourceAddress("BADIP");
+        assertThrows(IllegalArgumentException.class, () -> ruleAdminService.count(filter));
     }
 }

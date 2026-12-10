@@ -98,7 +98,11 @@ class RuleRepositoryClientAdaptor implements RuleRepository {
     @Override
     public int count(RuleFilter filter) {
         org.geoserver.acl.webapi.v1.model.RuleFilter apiFilter = mapper.toApi(filter);
-        return apiClient.countRules(apiFilter);
+        try {
+            return apiClient.countRules(apiFilter);
+        } catch (HttpClientErrorException.BadRequest e) {
+            throw new IllegalArgumentException(reason(e), e);
+        }
     }
 
     @Override
@@ -115,8 +119,12 @@ class RuleRepositoryClientAdaptor implements RuleRepository {
 
         Integer limit = query.getLimit();
         String nextCursor = query.getNextId();
-        List<org.geoserver.acl.webapi.v1.model.Rule> rules = apiClient.queryRules(limit, nextCursor, filter);
-
+        List<org.geoserver.acl.webapi.v1.model.Rule> rules;
+        try {
+            rules = apiClient.queryRules(limit, nextCursor, filter);
+        } catch (HttpClientErrorException.BadRequest e) {
+            throw new IllegalArgumentException(reason(e), e);
+        }
         return rules.stream().map(mapper::toModel);
     }
 

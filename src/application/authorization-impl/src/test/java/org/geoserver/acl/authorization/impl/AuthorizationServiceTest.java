@@ -476,8 +476,15 @@ public abstract class AuthorizationServiceTest extends BaseAuthorizationServiceT
         assertThat(getMatchingRules(reqG1.withSourceAddress("192.168.1.1"))).isEqualTo(of(g1ip192, g1allow));
         assertThat(getMatchingRules(reqG1.withUser("anyuser").withSourceAddress("192.168.1.1")))
                 .isEqualTo(of(g1ip192, g1allow));
+    }
 
-        assertThat(getMatchingRules(reqG1.withSourceAddress("BADIP"))).isEmpty();
+    @Test
+    public void testMalformedIPAddress() {
+        insert(Rule.allow().withPriority(10).withRolename("g1").withAddressRange("10.10.100.0/24"));
+        insert(Rule.allow().withPriority(20).withRolename("g1"));
+        AccessRequest request = createRequest(null, "g1").withSourceAddress("BADIP");
+
+        assertThat(getMatchingRules(request)).isEmpty();
     }
 
     @Test
