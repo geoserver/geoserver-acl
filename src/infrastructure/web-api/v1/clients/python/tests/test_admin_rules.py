@@ -2,7 +2,7 @@
 # This code is licensed under the GPL 2.0 license, available at the root
 # application directory.
 
-from geoserver_acl_client import AdminGrantType, AdminRule
+from geoserver_acl_client import AdminGrantType, AdminRule, AdminRuleProperties
 
 
 def test_create_and_get_admin_rule(admin_rules):
@@ -27,6 +27,19 @@ def test_update_admin_rule(admin_rules):
 
     assert updated.access == AdminGrantType.ADMIN
     assert admin_rules.get_admin_rule_by_id(created.id).access == AdminGrantType.ADMIN
+
+
+def test_update_one_admin_rule_property(admin_rules):
+    created = admin_rules.create_admin_rule(
+        AdminRule(priority=1, access=AdminGrantType.ADMIN, workspace="topp")
+    )
+
+    updated = admin_rules.update_admin_rule(created.id, AdminRuleProperties(role="ROLE_GIS"))
+
+    assert updated.role == "ROLE_GIS"
+    assert updated.workspace == "topp"
+    assert updated.priority == created.priority
+    assert updated.access == AdminGrantType.ADMIN
 
 
 def test_delete_admin_rule(admin_rules):

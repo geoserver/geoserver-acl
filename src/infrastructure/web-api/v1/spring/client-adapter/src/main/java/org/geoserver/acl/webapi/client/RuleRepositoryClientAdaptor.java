@@ -48,10 +48,10 @@ class RuleRepositoryClientAdaptor implements RuleRepository {
         Objects.requireNonNull(rule.id(), "Rule has no id");
         try {
             String id = rule.id();
-            org.geoserver.acl.webapi.v1.model.Rule apiRule = mapper.toApi(rule);
+            org.geoserver.acl.webapi.v1.model.RuleProperties properties = mapper.toApiProperties(rule);
 
             org.geoserver.acl.webapi.v1.model.Rule response;
-            response = apiClient.updateRuleById(id, apiRule);
+            response = apiClient.updateRuleById(id, properties);
             return mapper.toModel(response);
         } catch (HttpClientErrorException.Conflict e) {
             throw new RuleIdentifierConflictException(reason(e), e);

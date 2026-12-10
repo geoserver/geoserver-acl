@@ -52,6 +52,8 @@ interface RuleApiMapper {
     @Mapping(target = "limits", source = "ruleLimits")
     public abstract org.geoserver.acl.webapi.v1.model.Rule toApi(org.geoserver.acl.domain.rules.Rule rule);
 
+    org.geoserver.acl.webapi.v1.model.RuleProperties toProperties(org.geoserver.acl.webapi.v1.model.Rule rule);
+
     @Mapping(target = "identifier", ignore = true)
     @Mapping(target = "ruleLimits", ignore = true)
     Rule updateEntity(@MappingTarget Rule.Builder entity, org.geoserver.acl.webapi.v1.model.Rule dto);

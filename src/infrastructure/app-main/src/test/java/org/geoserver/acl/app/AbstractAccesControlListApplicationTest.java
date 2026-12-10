@@ -8,11 +8,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.http.HttpClient;
 import java.util.List;
+import org.geoserver.acl.webapi.v1.model.AdminGrantType;
+import org.geoserver.acl.webapi.v1.model.AdminRule;
 import org.geoserver.acl.webapi.v1.model.GrantType;
 import org.geoserver.acl.webapi.v1.model.Rule;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
@@ -119,6 +122,98 @@ abstract class AbstractAccesControlListApplicationTest {
         assertThat(response.getHeaders().getFirst("X-Reason")).endsWith("must be greater than or equal to 1");
     }
 
+    @Test
+    void patchRuleKeepsOthers() {
+        loginAsAdmin();
+        Rule created = createRule(
+                        """
+                        {"priority": 10, "access": "ALLOW", "workspace": "patch", "layer": "roads"}
+                        """)
+                .getBody();
+        String path = "/api/rules/id/" + created.getId();
+
+        ResponseEntity<Rule> response = patch(path, "{\"layer\": \"rivers\"}", Rule.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        Rule patched = response.getBody();
+        assertThat(patched.getLayer()).isEqualTo("rivers");
+        assertThat(patched.getWorkspace()).isEqualTo("patch");
+        assertThat(patched.getPriority()).isEqualTo(created.getPriority());
+        assertThat(patched.getAccess()).isEqualTo(GrantType.ALLOW);
+    }
+
+    @Test
+    void patchAdminRuleKeepsOthers() {
+        loginAsAdmin();
+        AdminRule created = createAdminRule(
+                        """
+                        {"priority": 10, "access": "ADMIN", "workspace": "patch"}
+                        """)
+                .getBody();
+        String path = "/api/adminrules/id/" + created.getId();
+
+        ResponseEntity<AdminRule> response = patch(path, "{\"role\": \"ROLE_GIS\"}", AdminRule.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        AdminRule patched = response.getBody();
+        assertThat(patched.getRole()).isEqualTo("ROLE_GIS");
+        assertThat(patched.getWorkspace()).isEqualTo("patch");
+        assertThat(patched.getPriority()).isEqualTo(created.getPriority());
+        assertThat(patched.getAccess()).isEqualTo(AdminGrantType.ADMIN);
+    }
+
+    // a body cannot point the update at another rule, nor clear a property required by a rule
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            textBlock =
+                    """
+                    otherid      | {"id": "ffff"}     | Request body supplied a different id (ffff)
+                    nullpriority | {"priority": null} | priority and access cannot be null
+                    nullaccess   | {"access": null}   | priority and access cannot be null
+                    """)
+    void patchRuleInvalidBody(String workspace, String body, String reason) {
+        loginAsAdmin();
+        Rule created = createRule(
+                        """
+                        {"priority": 10, "access": "ALLOW", "workspace": "%s"}
+                        """
+                                .formatted(workspace))
+                .getBody();
+        String path = "/api/rules/id/" + created.getId();
+
+        ResponseEntity<String> response = patch(path, body, String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getHeaders().getFirst("X-Reason")).startsWith(reason);
+    }
+
+    // a body cannot point the update at another rule, nor clear a property required by a rule
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            textBlock =
+                    """
+                    otherid      | {"id": "ffff"}     | Request body supplied a different id (ffff)
+                    nullpriority | {"priority": null} | priority and access cannot be null
+                    nullaccess   | {"access": null}   | priority and access cannot be null
+                    """)
+    void patchAdminRuleInvalidBody(String workspace, String body, String reason) {
+        loginAsAdmin();
+        AdminRule created = createAdminRule(
+                        """
+                        {"priority": 10, "access": "ADMIN", "workspace": "%s"}
+                        """
+                                .formatted(workspace))
+                .getBody();
+        String path = "/api/adminrules/id/" + created.getId();
+
+        ResponseEntity<String> response = patch(path, body, String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getHeaders().getFirst("X-Reason")).startsWith(reason);
+    }
+
     protected void loginAsAdmin() {
         login(adminUsername, adminUserPassword);
     }
@@ -153,11 +248,26 @@ abstract class AbstractAccesControlListApplicationTest {
         return post("/api/rules", json, Rule.class);
     }
 
+    private ResponseEntity<AdminRule> createAdminRule(String json) {
+        return post("/api/adminrules", json, AdminRule.class);
+    }
+
     protected <T> ResponseEntity<T> post(
             String path, String requestBodyJson, Class<T> responseType, Object... urlVariables) {
 
         EntityExchangeResult<T> result = client.post()
                 .uri(path, urlVariables)
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.APPLICATION_JSON)
+                .body(requestBodyJson)
+                .exchange()
+                .returnResult(responseType);
+        return toResponseEntity(result);
+    }
+
+    protected <T> ResponseEntity<T> patch(String path, String requestBodyJson, Class<T> responseType) {
+        EntityExchangeResult<T> result = client.patch()
+                .uri(path)
                 .contentType(MediaType.APPLICATION_JSON)
                 .accept(MediaType.APPLICATION_JSON)
                 .body(requestBodyJson)

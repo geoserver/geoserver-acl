@@ -59,6 +59,11 @@
               <!-- Rendered into the Repository URL of the generated pyproject.toml -->
               <gitUserId>geoserver</gitUserId>
               <gitRepoId>geoserver-acl</gitRepoId>
+              <!-- Generates Rule as a subclass of RuleProperties, and AdminRule of AdminRuleProperties:
+                   a rule read from the service can be sent back as the body of an update -->
+              <openapiNormalizer>
+                <rule>REF_AS_PARENT_IN_ALLOF=true</rule>
+              </openapiNormalizer>
               <configOptions>
                 <!-- The PyPI distribution name; PEP 503 also normalizes the
                      underscore package name to geoserver-acl-client -->

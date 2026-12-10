@@ -20,6 +20,7 @@ import org.geoserver.acl.domain.adminrules.AdminRuleIdentifierConflictException;
 import org.geoserver.acl.domain.filter.RuleQuery;
 import org.geoserver.acl.webapi.v1.model.AdminRule;
 import org.geoserver.acl.webapi.v1.model.AdminRuleFilter;
+import org.geoserver.acl.webapi.v1.model.AdminRuleProperties;
 import org.geoserver.acl.webapi.v1.model.InsertPosition;
 import org.springframework.http.ResponseEntity;
 
@@ -148,24 +149,24 @@ public class WorkspaceAdminRulesApiDelegateImpl implements WorkspaceAdminRulesAp
     }
 
     @IsAdmin
-    public @Override ResponseEntity<AdminRule> updateAdminRule(@NonNull String id, AdminRule patchBody) {
+    public @Override ResponseEntity<AdminRule> updateAdminRule(@NonNull String id, AdminRuleProperties patchBody) {
         org.geoserver.acl.domain.adminrules.AdminRule rule = service.get(id).orElse(null);
         if (null == rule) {
             return support.error(NOT_FOUND, "AdminRule " + id + " does not exist");
         }
-        if (null != patchBody.getId() && !id.equals(patchBody.getId())) {
+        // the parsed body cannot tell a property set to null from a missing one: merge the raw request body
+        AdminRule patched = support.mergePatch(rule);
+        if (!id.equals(patched.getId())) {
             return support.error(
                     BAD_REQUEST,
-                    "Request body supplied a different id ("
-                            + patchBody.getId()
-                            + ") than the requested rule id: "
-                            + id);
+                    "Request body supplied a different id (" + patched.getId() + ") than the requested rule id: " + id);
+        }
+        if (null == patched.getPriority() || null == patched.getAccess()) {
+            return support.error(BAD_REQUEST, "priority and access cannot be null");
         }
 
-        org.geoserver.acl.domain.adminrules.AdminRule patched = support.mergePatch(rule);
-
         try {
-            org.geoserver.acl.domain.adminrules.AdminRule updated = service.update(patched);
+            org.geoserver.acl.domain.adminrules.AdminRule updated = service.update(support.toModel(patched));
             return ResponseEntity.status(OK).body(support.toApi(updated));
         } catch (AdminRuleIdentifierConflictException e) {
             return support.error(CONFLICT, e.getMessage());

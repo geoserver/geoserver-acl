@@ -24,6 +24,7 @@ import org.geoserver.acl.webapi.v1.model.LayerDetails;
 import org.geoserver.acl.webapi.v1.model.Rule;
 import org.geoserver.acl.webapi.v1.model.RuleFilter;
 import org.geoserver.acl.webapi.v1.model.RuleLimits;
+import org.geoserver.acl.webapi.v1.model.RuleProperties;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -229,24 +230,24 @@ public class DataRulesApiDelegateImpl implements DataRulesApiDelegate {
 
     @Override
     @IsAdmin
-    public ResponseEntity<Rule> updateRuleById(@NonNull String id, Rule patchBody) {
+    public ResponseEntity<Rule> updateRuleById(@NonNull String id, RuleProperties patchBody) {
         final org.geoserver.acl.domain.rules.Rule rule = service.get(id).orElse(null);
         if (null == rule) {
             return support.error(NOT_FOUND, "Rule " + id + " does not exist");
         }
-        if (null != patchBody.getId() && !id.equals(patchBody.getId())) {
+        // the parsed body cannot tell a property set to null from a missing one: merge the raw request body
+        Rule patched = support.mergePatch(rule);
+        if (!id.equals(patched.getId())) {
             return support.error(
                     BAD_REQUEST,
-                    "Request body supplied a different id ("
-                            + patchBody.getId()
-                            + ") than the requested rule id: "
-                            + id);
+                    "Request body supplied a different id (" + patched.getId() + ") than the requested rule id: " + id);
+        }
+        if (null == patched.getPriority() || null == patched.getAccess()) {
+            return support.error(BAD_REQUEST, "priority and access cannot be null");
         }
 
-        org.geoserver.acl.domain.rules.Rule patched = support.mergePatch(rule);
-
         try {
-            org.geoserver.acl.domain.rules.Rule updated = service.update(patched);
+            org.geoserver.acl.domain.rules.Rule updated = service.update(support.toModel(patched));
             support.setPreferredGeometryEncoding();
             return ResponseEntity.status(OK).body(support.toApi(updated));
         } catch (RuleIdentifierConflictException e) {

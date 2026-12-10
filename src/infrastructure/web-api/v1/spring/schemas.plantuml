@@ -56,18 +56,22 @@ struct AddressRangeFilter {
     value: String
 }
 
-entity AdminRule {
-    id: String
-    * priority: Long
-    * access: AdminGrantType
+entity AdminRuleProperties {
+    priority: Long
+    access: AdminGrantType
     extId: String
     name: String
     description: String
-    instance: String
     role: String
     user: String
     workspace: String
     addressRange: String
+}
+
+entity AdminRule {
+    id: String
+    * priority: Long
+    * access: AdminGrantType
 }
 
 struct AdminRuleFilter {
@@ -102,14 +106,12 @@ entity LayerDetails {
     layerAttributes: List<LayerAttribute>
 }
 
-entity Rule {
-    id: String
-    * priority: Long
+entity RuleProperties {
+    priority: Long
     extId: String
     name: String
     description: String
-    instance: String
-    * access: GrantType
+    access: GrantType
     limits: RuleLimits
     role: String
     user: String
@@ -119,6 +121,12 @@ entity Rule {
     subfield: String
     workspace: String
     layer: String
+}
+
+entity Rule {
+    id: String
+    * priority: Long
+    * access: GrantType
 }
 
 struct RuleFilter {
@@ -174,9 +182,10 @@ class RulesApi{
     setRuleLimits(String, RuleLimits)
     shiftRulesByPriority(Long, Long):Integer
     swapRules(String, String)
-    updateRuleById(String, Rule):Rule
+    updateRuleById(String, RuleProperties):Rule
 }
 RulesApi -[dashed]-> Rule
+RulesApi -[dashed]-> RuleProperties
 RulesApi -[dashed]-> LayerDetails
 RulesApi -[dashed]-> RuleLimits
 RulesApi -[dashed]-> InsertPosition
@@ -195,9 +204,10 @@ class AdminRulesApi{
     getAdminRuleById(String)
     shiftAdminRulesByPiority(Long, Long)
     swapAdminRules(String, String)
-    updateAdminRule(String, AdminRule)
+    updateAdminRule(String, AdminRuleProperties)
 }
 AdminRulesApi -[dashed]-> AdminRule
+AdminRulesApi -[dashed]-> AdminRuleProperties
 AdminRulesApi -[dashed]-> InsertPosition
 AdminRulesApi -[dashed]-> AdminRuleFilter
 
@@ -222,7 +232,9 @@ RuleFilter -- TextFilter : subfield
 RuleFilter -- TextFilter : workspace
 RuleFilter -- TextFilter : layer
 RuleFilter -- AddressRangeFilter : sourceAddress
-Rule -- RuleLimits : limits
+RuleProperties <|-- Rule
+AdminRuleProperties <|-- AdminRule
+RuleProperties -- RuleLimits : limits
 Rule -- GrantType : access
 AccessInfo -- GrantType : grant
 AdminRule -- AdminGrantType : access

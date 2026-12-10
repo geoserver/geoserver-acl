@@ -36,6 +36,9 @@ interface AdminRuleApiMapper {
     public abstract org.geoserver.acl.webapi.v1.model.AdminRule toApi(
             org.geoserver.acl.domain.adminrules.AdminRule rule);
 
+    org.geoserver.acl.webapi.v1.model.AdminRuleProperties toProperties(
+            org.geoserver.acl.webapi.v1.model.AdminRule rule);
+
     @Mapping(target = "identifier", ignore = true)
     AdminRule updateEntity(@MappingTarget AdminRule.Builder entity, org.geoserver.acl.webapi.v1.model.AdminRule dto);
 
