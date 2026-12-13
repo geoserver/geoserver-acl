@@ -63,6 +63,9 @@ public class AdminRuleAdminServiceImpl implements AdminRuleAdminService {
 
     @Override
     public int shift(long priorityStart, long offset) {
+        if (offset <= 0) {
+            throw new IllegalArgumentException("Positive offset required");
+        }
         return repository.shiftPriority(priorityStart, offset);
     }
 

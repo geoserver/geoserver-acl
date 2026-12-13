@@ -5,10 +5,13 @@
 package org.geoserver.acl.domain.adminrules;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class AdminRuleAdminServiceImplTest {
 
@@ -32,5 +35,16 @@ class AdminRuleAdminServiceImplTest {
 
         assertThat(service.deleteAll()).isZero();
         assertThat(events).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {0, -1})
+    void shiftOffsetBelowOne(long offset) {
+        AdminRule rule = service.insert(AdminRule.user().withWorkspace("ws1").withPriority(2));
+
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> service.shift(1, offset));
+        assertThat(e).hasMessageContaining("Positive offset required");
+        assertThat(service.get(rule.id()))
+                .hasValueSatisfying(r -> assertThat(r.priority()).isEqualTo(2));
     }
 }
