@@ -21,6 +21,7 @@ import org.geolatte.geom.MultiPolygon;
 import org.geolatte.geom.codec.Wkt;
 import org.geoserver.acl.domain.filter.RuleQuery;
 import org.geoserver.acl.domain.filter.predicate.SpecialFilterType;
+import org.geoserver.acl.domain.listing.Listing;
 import org.geoserver.acl.domain.rules.LayerAttribute.AccessType;
 import org.geoserver.acl.domain.rules.LayerDetails.LayerType;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,6 +32,13 @@ import org.junit.jupiter.api.TestInfo;
 public class RuleAdminServiceIT {
 
     protected RuleAdminService ruleAdminService;
+
+    private Rule listed1;
+    private Rule listed2;
+    private Rule listed3;
+    private Rule listed4;
+    private Rule listed5;
+    private Rule listed6;
 
     @BeforeEach
     protected void setUp() {
@@ -728,6 +736,146 @@ public class RuleAdminServiceIT {
 
         ruleAdminService.swapPriority(r3.id(), r2.id());
         assertPriorities(List.of(r5, r3, r2, r4, r1), expectedPriorities);
+    }
+
+    @Test
+    void listsByToken() {
+        insertListingRules();
+        assertListing(search("cog"), listed5);
+    }
+
+    @Test
+    void tokenIgnoresCase() {
+        insertListingRules();
+        assertListing(search("getfeature"), listed4);
+        assertListing(search("ALICE"), listed2);
+    }
+
+    @Test
+    void tokenMatchesInsideValue() {
+        insertListingRules();
+        assertListing(search("tate"), listed1);
+    }
+
+    @Test
+    void anyTokenMatches() {
+        insertListingRules();
+        assertListing(search("roads", "editors"), listed1, listed2);
+    }
+
+    @Test
+    void tokenMatchesAccess() {
+        insertListingRules();
+        assertListing(search("deny"), listed2, listed6);
+    }
+
+    @Test
+    void unsetMatchesNoToken() {
+        insertListingRules();
+        assertListing(search("*"));
+    }
+
+    @Test
+    void numbersAreNotSearched() {
+        insertListingRules();
+        assertListing(search("192"));
+        assertListing(search("5"));
+    }
+
+    // the SQL wildcards of LIKE are searched as typed
+    @Test
+    void tokenIsLiteral() {
+        insertListingRules();
+        Rule underscore = ruleAdminService.insert(Rule.allow().withPriority(7).withLayer("a_b"));
+        ruleAdminService.insert(Rule.allow().withPriority(8).withLayer("axb"));
+        assertListing(search("_"), underscore);
+        assertListing(search("%"));
+    }
+
+    @Test
+    void pagesByPosition() {
+        insertListingRules();
+        Listing all = Listing.all();
+        assertListing(all.withOffset(0).withLimit(4), listed1, listed2, listed3, listed4);
+        assertListing(all.withOffset(4).withLimit(4), listed5, listed6);
+        assertListing(all.withOffset(6).withLimit(4));
+        assertListing(all.withOffset(2), listed3, listed4, listed5, listed6);
+    }
+
+    // the rules go in by descending priority: a listing in insertion order would fail
+    @Test
+    void matchesFollowPriority() {
+        Rule third = ruleAdminService.insert(Rule.allow().withPriority(30).withLayer("roads3"));
+        ruleAdminService.insert(Rule.allow().withPriority(25).withLayer("states"));
+        Rule second = ruleAdminService.insert(Rule.allow().withPriority(20).withLayer("roads2"));
+        Rule first = ruleAdminService.insert(Rule.allow().withPriority(10).withLayer("roads1"));
+        assertListing(search("roads"), first, second, third);
+        assertListing(search("roads").withOffset(1).withLimit(1), second);
+    }
+
+    @Test
+    void limitZeroListsNothing() {
+        insertListingRules();
+        assertListing(search().withLimit(0));
+    }
+
+    @Test
+    void searchAndPage() {
+        insertListingRules();
+        Listing listing = search("topp", "sf").withOffset(1).withLimit(2);
+        assertListing(listing, listed2, listed3);
+    }
+
+    @Test
+    void countsMatches() {
+        insertListingRules();
+        assertThat(ruleAdminService.count(List.of())).isEqualTo(6);
+        assertThat(ruleAdminService.count(List.of("topp"))).isEqualTo(2);
+        assertThat(ruleAdminService.count(List.of("roads", "editors"))).isEqualTo(2);
+        assertThat(ruleAdminService.count(List.of("nomatch"))).isZero();
+    }
+
+    @Test
+    void tokenCannotHoldSpace() {
+        List<String> phrase = List.of("new york");
+        Listing all = Listing.all();
+        assertThrows(IllegalArgumentException.class, () -> all.withTokens(phrase));
+        assertThrows(IllegalArgumentException.class, () -> ruleAdminService.count(phrase));
+    }
+
+    private void insertListingRules() {
+        listed1 = ruleAdminService.insert(Rule.allow()
+                .withPriority(1)
+                .withWorkspace("topp")
+                .withLayer("states")
+                .withRolename("editors"));
+        listed2 = ruleAdminService.insert(Rule.deny()
+                .withPriority(2)
+                .withWorkspace("topp")
+                .withLayer("roads")
+                .withUsername("alice"));
+        listed3 = ruleAdminService.insert(Rule.limit()
+                .withPriority(3)
+                .withWorkspace("sf")
+                .withLayer("archsites")
+                .withService("WMS"));
+        listed4 = ruleAdminService.insert(Rule.allow()
+                .withPriority(4)
+                .withWorkspace("sf")
+                .withService("WFS")
+                .withRequest("GetFeature"));
+        listed5 = ruleAdminService.insert(
+                Rule.allow().withPriority(5).withLayer("cog").withAddressRange("192.168.1.0/24"));
+        listed6 = ruleAdminService.insert(Rule.deny().withPriority(6));
+    }
+
+    private Listing search(String... tokens) {
+        return Listing.all().withTokens(List.of(tokens));
+    }
+
+    private void assertListing(Listing listing, Rule... expected) {
+        List<Rule> actual = ruleAdminService.getAll(listing).toList();
+        assertThat(actual).containsExactly(expected);
     }
 
     private AbstractObjectAssert<?, Rule> assertGet(Rule rule) {

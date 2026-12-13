@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Stream;
 import lombok.NonNull;
 import org.geoserver.acl.domain.filter.RuleQuery;
+import org.geoserver.acl.domain.listing.Listing;
 import org.geoserver.acl.domain.rules.MemoryPriorityRepository;
 import org.geoserver.acl.domain.rules.PriorityResolver;
 import org.geoserver.acl.domain.rules.PriorityResolver.Position;
@@ -151,6 +152,18 @@ public class MemoryAdminRuleRepository extends MemoryPriorityRepository<AdminRul
             matches = matches.limit(limit);
         }
         return matches;
+    }
+
+    @Override
+    public Stream<AdminRule> findAll(Listing listing) {
+        Stream<AdminRule> matches = findAll().filter(rule -> AdminRuleSearch.matches(rule, listing.tokens()));
+        return listing.page(matches);
+    }
+
+    @Override
+    public int count(List<String> tokens) {
+        Stream<AdminRule> matches = findAll().filter(rule -> AdminRuleSearch.matches(rule, tokens));
+        return Math.toIntExact(matches.count());
     }
 
     @Override

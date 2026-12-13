@@ -70,7 +70,7 @@ Allows an auditor to view configurations for all workspaces but change nothing.
 
 Admin Rules are managed via the REST API under `/api/adminrules`.
 
-*   **GET /api/adminrules**: List all admin rules in priority order. Cursor-based pagination via the `limit` and `nextCursor` parameters.
+*   **GET /api/adminrules**: List all admin rules in priority order. Cursor-based pagination via the `limit` and `nextCursor` parameters. For a rule table, the `q` and `offset` parameters search and page the admin rules in priority order, and the `X-ACL-MATCHES` response header gives the number of matches. See [Workspace Admin Rules](rest_api.md#workspace-admin-rules).
 *   **POST /api/adminrules**: Create a new admin rule. The optional `position` parameter controls how `priority` is interpreted.
 *   **PATCH /api/adminrules/id/{id}**: Update an existing admin rule.
 *   **DELETE /api/adminrules/id/{id}**: Delete an admin rule.

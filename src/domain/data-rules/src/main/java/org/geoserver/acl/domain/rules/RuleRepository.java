@@ -4,10 +4,12 @@
  */
 package org.geoserver.acl.domain.rules;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 import org.geoserver.acl.domain.filter.RuleQuery;
+import org.geoserver.acl.domain.listing.Listing;
 
 /**
  * Repository port for persisting and querying data access rules.
@@ -62,6 +64,22 @@ public interface RuleRepository {
      * @return all rules matching the query in natural order (priority)
      */
     Stream<Rule> findAll(RuleQuery<RuleFilter> query);
+
+    /**
+     * Lists one page of rules for a rule table.
+     *
+     * <p>The rules matched by the tokens of the listing, as decided by {@link RuleSearch#matches},
+     * come in ascending priority order. The page skips the first {@code offset} matches and holds
+     * at most {@code limit} of them.
+     */
+    Stream<Rule> findAll(Listing listing);
+
+    /**
+     * Counts the rules matched by the tokens of a listing, as decided by {@link RuleSearch#matches}.
+     *
+     * @return the number of matching rules, or of all the rules when there is no token
+     */
+    int count(List<String> tokens);
 
     Optional<Rule> findById(String id);
 

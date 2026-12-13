@@ -16,6 +16,7 @@ import java.util.stream.Stream;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.geoserver.acl.domain.filter.RuleQuery;
+import org.geoserver.acl.domain.listing.Listing;
 import org.geoserver.acl.domain.rules.InsertPosition;
 import org.geoserver.acl.domain.rules.LayerDetails;
 import org.geoserver.acl.domain.rules.Rule;
@@ -24,6 +25,7 @@ import org.geoserver.acl.domain.rules.RuleIdentifierConflictException;
 import org.geoserver.acl.domain.rules.RuleLimits;
 import org.geoserver.acl.domain.rules.RuleNotFoundException;
 import org.geoserver.acl.domain.rules.RuleRepository;
+import org.geoserver.acl.domain.rules.RuleSearch;
 import org.geoserver.acl.webapi.v1.client.DataRulesApi;
 import org.geoserver.acl.webapi.v1.mapper.AclApiModelMapper;
 import org.jspecify.annotations.Nullable;
@@ -37,6 +39,7 @@ class RuleRepositoryClientAdaptor implements RuleRepository {
 
     private final DataRulesApi apiClient;
     private final AclApiModelMapper mapper = new AclApiModelMapper();
+    private final ListingProtocol listingProtocol = new ListingProtocol();
 
     @Override
     public boolean existsById(@NonNull String id) {
@@ -110,7 +113,7 @@ class RuleRepositoryClientAdaptor implements RuleRepository {
 
     @Override
     public Stream<Rule> findAll() {
-        List<org.geoserver.acl.webapi.v1.model.Rule> rules = apiClient.getRules(null, null);
+        List<org.geoserver.acl.webapi.v1.model.Rule> rules = apiClient.getRules(null, null, null, null);
         return rules.stream().map(mapper::toModel);
     }
 
@@ -129,6 +132,47 @@ class RuleRepositoryClientAdaptor implements RuleRepository {
             throw new IllegalArgumentException(reason(e), e);
         }
         return rules.stream().map(mapper::toModel);
+    }
+
+    @Override
+    public Stream<Rule> findAll(Listing listing) {
+        ResponseEntity<List<org.geoserver.acl.webapi.v1.model.Rule>> response = requestPage(listing);
+        if (!ListingProtocol.isListingAnswer(response)) {
+            listingProtocol.warnOnceOfOlderService();
+            return listInMemory(listing);
+        }
+        List<org.geoserver.acl.webapi.v1.model.Rule> page = response.getBody();
+        return page.stream().map(mapper::toModel);
+    }
+
+    @Override
+    public int count(List<String> tokens) {
+        ResponseEntity<List<org.geoserver.acl.webapi.v1.model.Rule>> response = requestCount(tokens);
+        if (!ListingProtocol.isListingAnswer(response)) {
+            listingProtocol.warnOnceOfOlderService();
+            return countInMemory(tokens);
+        }
+        return ListingProtocol.matches(response);
+    }
+
+    private ResponseEntity<List<org.geoserver.acl.webapi.v1.model.Rule>> requestPage(Listing listing) {
+        String query = ListingProtocol.query(listing.tokens());
+        return apiClient.getRulesWithHttpInfo(listing.limit(), null, query, listing.offset());
+    }
+
+    private ResponseEntity<List<org.geoserver.acl.webapi.v1.model.Rule>> requestCount(List<String> tokens) {
+        String query = ListingProtocol.query(tokens);
+        return apiClient.getRulesWithHttpInfo(0, null, query, 0L);
+    }
+
+    private Stream<Rule> listInMemory(Listing listing) {
+        Stream<Rule> matches = findAll().filter(rule -> RuleSearch.matches(rule, listing.tokens()));
+        return listing.page(matches);
+    }
+
+    private int countInMemory(List<String> tokens) {
+        Stream<Rule> matches = findAll().filter(rule -> RuleSearch.matches(rule, tokens));
+        return Math.toIntExact(matches.count());
     }
 
     @Override

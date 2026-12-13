@@ -1,7 +1,7 @@
 openapi: 3.0.0
 info:
   title: GeoServer Access Control List (ACL) API
-  version: 1.0.0
+  version: 1.1.0
   contact:
     name: GeoServer ACL
     url: https://github.com/geoserver/geoserver-acl
@@ -47,14 +47,33 @@ paths:
         Retrieves all data access rules in priority order (lowest priority number first).
         Supports cursor-based pagination for large rule sets. Use the limit parameter to control page size
         and the nextCursor parameter to fetch subsequent pages.
+
+        A request with q or offset is a listing request, as used by a table of data rules. A listing returns the
+        rules matching q in ascending priority order, skips offset rules and holds at most limit rules. The
+        X-ACL-MATCHES header gives the number of matching rules before paging. In a listing request, limit=0
+        returns no rule, for a client asking for the number of matches alone. offset=0&limit=0 gives the number
+        of rules. Without q and offset, limit=0 returns an empty page without the X-ACL-MATCHES header. A
+        listing request cannot use nextCursor.
       tags:
         - DataRules
       parameters:
         - $ref: '#/components/parameters/limit'
         - $ref: '#/components/parameters/nextCursor'
+        - $ref: '#/components/parameters/q'
+        - $ref: '#/components/parameters/offset'
       responses:
         '200':
           $ref: '#/components/responses/PageOfRules'
+        '400':
+          description: |
+            Invalid listing request. Common causes include:
+            - A negative offset or limit
+            - nextCursor together with q or offset
+          headers:
+           X-Reason:
+             schema:
+               type: string
+               description: Error message explaining which parameter is wrong
     post:
       operationId: createRule
       summary: Create a new data rule
@@ -426,15 +445,35 @@ paths:
   /adminrules:
     get:
       operationId: findAllAdminRules
-      description: Returns an (optionally) paginated list of admin rules.
+      description: |
+        Returns an (optionally) paginated list of admin rules.
+
+        A request with q or offset is a listing request, as used by a table of workspace admin rules. A listing
+        returns the rules matching q in ascending priority order, skips offset rules and holds at most limit
+        rules. The X-ACL-MATCHES header gives the number of matching rules before paging. In a listing request,
+        limit=0 returns no rule, for a client asking for the number of matches alone. offset=0&limit=0 gives the
+        number of rules. Without q and offset, limit=0 returns an empty page without the X-ACL-MATCHES header.
+        A listing request cannot use nextCursor.
       tags:
         - WorkspaceAdminRules
       parameters:
         - $ref: '#/components/parameters/limit'
         - $ref: '#/components/parameters/nextCursor'
+        - $ref: '#/components/parameters/q'
+        - $ref: '#/components/parameters/offset'
       responses:
         '200':
           $ref: '#/components/responses/PageOfAdminRules'
+        '400':
+          description: |
+            Invalid listing request. Common causes include:
+            - A negative offset or limit
+            - nextCursor together with q or offset
+          headers:
+           X-Reason:
+             schema:
+               type: string
+               description: Error message explaining which parameter is wrong
     post:
       operationId: createAdminRule
       tags:
@@ -805,9 +844,38 @@ components:
         Maximum number of items to return in a single page. If more items match the query than this limit,
         the response will include an X-ACL-NEXTCURSOR header with a cursor value to fetch the next page.
         Use in combination with nextCursor to paginate through large result sets.
+
+        A request with q or offset is a listing request. Its limit is the size of the page, and its answer has
+        no X-ACL-NEXTCURSOR header. In a listing request, limit=0 returns no rule, only the X-ACL-MATCHES header.
+        offset=0&limit=0 gives the number of rules. A request without q and offset returns an empty page for
+        limit=0, without the X-ACL-MATCHES header.
       required: false
       schema:
         type: integer
+      example: 50
+    q:
+      name: q
+      in: query
+      description: |
+        Search text of a listing request. The text is split on whitespace into tokens. A token matches a rule
+        when it is contained, ignoring case, in one of the text columns of the rule. A rule is returned
+        when one of the tokens matches it. Without tokens, all the rules are returned.
+        The text columns of data rules are user, role, service, request, subfield, workspace, layer and access.
+        The text columns of workspace admin rules are user, role, workspace and access.
+        An unset criterion matches no token. The priority and the address range are not searched.
+      required: false
+      schema:
+        type: string
+      example: roads cog
+    offset:
+      name: offset
+      in: query
+      description: |
+        Number of rules to skip before the page of a listing request starts. Defaults to 0.
+      required: false
+      schema:
+        type: integer
+        format: int64
       example: 50
     insertPosition:
       name: position
@@ -866,7 +934,8 @@ components:
       description: |
         A paginated list of data access rules matching the query criteria. Rules are returned in priority order
         (lowest priority number first). If more rules exist beyond this page, check the X-ACL-NEXTCURSOR header
-        to fetch the next page. An empty array indicates no rules match or you've reached the end of results.
+        to fetch the next page. The answer to a request with q or offset never has that header. An empty array
+        indicates no rules match or you've reached the end of results.
       content:
         application/json:
           schema:
@@ -885,11 +954,18 @@ components:
          description: |
            Cursor identifier for fetching the next page of results. Use this value as the nextCursor parameter
            in a subsequent request to get the next page. If null or absent, there are no more results available.
+           Not sent in the answer to a request with q or offset.
+       X-ACL-MATCHES:
+         schema:
+           type: integer
+         description: |
+           Number of rules matching q, before paging. Sent only in the answer to a request with q or offset.
     PageOfAdminRules:
       description: |
         A paginated list of workspace admin rules matching the query criteria. Rules are returned in priority order
         (lowest priority number first). If more rules exist beyond this page, check the X-ACL-NEXTCURSOR header
-        to fetch the next page. An empty array indicates no rules match or you've reached the end of results.
+        to fetch the next page. The answer to a request with q or offset never has that header. An empty array
+        indicates no rules match or you've reached the end of results.
       content:
         application/json:
           schema:
@@ -908,6 +984,12 @@ components:
          description: |
            Cursor identifier for fetching the next page of results. Use this value as the nextCursor parameter
            in a subsequent request to get the next page. If null or absent, there are no more results available.
+           Not sent in the answer to a request with q or offset.
+       X-ACL-MATCHES:
+         schema:
+           type: integer
+         description: |
+           Number of rules matching q, before paging. Sent only in the answer to a request with q or offset.
     AccessInfo:
       description: |
         The result of evaluating access rules for a resource request. This response contains the final access decision

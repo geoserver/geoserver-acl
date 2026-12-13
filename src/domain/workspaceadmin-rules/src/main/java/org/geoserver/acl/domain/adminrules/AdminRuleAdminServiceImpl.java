@@ -7,6 +7,7 @@
 
 package org.geoserver.acl.domain.adminrules;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -14,6 +15,8 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
 import org.geoserver.acl.domain.filter.RuleQuery;
+import org.geoserver.acl.domain.listing.Listing;
+import org.geoserver.acl.domain.listing.Tokens;
 
 /**
  * Default implementation of {@link AdminRuleAdminService}.
@@ -113,6 +116,11 @@ public class AdminRuleAdminServiceImpl implements AdminRuleAdminService {
     }
 
     @Override
+    public Stream<AdminRule> getAll(@NonNull Listing listing) {
+        return repository.findAll(listing);
+    }
+
+    @Override
     public Optional<AdminRule> getRuleByPriority(long priority) {
         return repository.findOneByPriority(priority);
     }
@@ -125,6 +133,12 @@ public class AdminRuleAdminServiceImpl implements AdminRuleAdminService {
     @Override
     public int count(AdminRuleFilter filter) {
         return repository.count(filter);
+    }
+
+    @Override
+    public int count(@NonNull List<String> tokens) {
+        List<String> validTokens = Tokens.requireValid(tokens);
+        return repository.count(validTokens);
     }
 
     @Override

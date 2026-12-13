@@ -99,7 +99,7 @@ Then set its layer details with `PUT /api/rules/id/{id}/layer-details`:
 
 Rules are managed via the REST API under `/api/rules`.
 
-*   **GET /api/rules**: List all rules in priority order. Cursor-based pagination via the `limit` and `nextCursor` parameters.
+*   **GET /api/rules**: List all rules in priority order. Cursor-based pagination via the `limit` and `nextCursor` parameters. For a rule table, the `q` and `offset` parameters search and page the rules in priority order, and the `X-ACL-MATCHES` response header gives the number of matches. See [List Rules](rest_api.md#list-rules).
 *   **POST /api/rules**: Create a new rule. The optional `position` parameter controls how `priority` is interpreted (`FIXED`, `FROM_START`, `FROM_END`).
 *   **PATCH /api/rules/id/{id}**: Update an existing rule.
 *   **DELETE /api/rules/id/{id}**: Delete a rule.

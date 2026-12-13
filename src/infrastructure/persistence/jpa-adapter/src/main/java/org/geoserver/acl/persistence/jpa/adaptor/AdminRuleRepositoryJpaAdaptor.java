@@ -10,6 +10,7 @@ import com.querydsl.core.CloseableIterator;
 import com.querydsl.core.types.Order;
 import com.querydsl.core.types.OrderSpecifier;
 import com.querydsl.core.types.Predicate;
+import com.querydsl.core.types.dsl.StringExpression;
 import com.querydsl.jpa.impl.JPAQuery;
 import jakarta.persistence.EntityManager;
 import java.util.List;
@@ -32,9 +33,12 @@ import org.geoserver.acl.domain.adminrules.AdminRuleRepository;
 import org.geoserver.acl.domain.adminrules.InsertPosition;
 import org.geoserver.acl.domain.filter.RuleQuery;
 import org.geoserver.acl.domain.filter.predicate.IPAddressRangeFilter;
+import org.geoserver.acl.domain.listing.Listing;
+import org.geoserver.acl.persistence.jpa.domain.JpaAdminRule;
 import org.geoserver.acl.persistence.jpa.domain.JpaAdminRuleIdentifier;
 import org.geoserver.acl.persistence.jpa.domain.JpaAdminRuleRepository;
 import org.geoserver.acl.persistence.jpa.domain.QJpaAdminRule;
+import org.geoserver.acl.persistence.jpa.domain.QJpaAdminRuleIdentifier;
 import org.geoserver.acl.persistence.jpa.domain.TransactionReadOnly;
 import org.geoserver.acl.persistence.jpa.domain.TransactionRequired;
 import org.geoserver.acl.persistence.jpa.domain.TransactionSupported;
@@ -233,6 +237,45 @@ public class AdminRuleRepositoryJpaAdaptor implements AdminRuleRepository {
 
         IPAddressRangeFilter ipFilter = filter.get().getSourceAddress();
         return rule -> ipFilter.test(rule.identifier().addressRange());
+    }
+
+    @Override
+    @TransactionReadOnly
+    public Stream<AdminRule> findAll(@NonNull Listing listing) {
+        Integer limit = listing.limit();
+        if (limit != null && limit == 0) {
+            return Stream.empty();
+        }
+        CloseableIterator<JpaAdminRule> iterator = listingQuery(listing).iterate();
+        try (Stream<JpaAdminRule> stream = stream(iterator)) {
+            return stream.map(modelMapper::toModel).toList().stream();
+        }
+    }
+
+    @Override
+    public int count(@NonNull List<String> tokens) {
+        Predicate predicate = ListingQuery.anyTokenIn(tokens, searchedColumns());
+        return Math.toIntExact(jparepo.count(predicate));
+    }
+
+    private JPAQuery<JpaAdminRule> listingQuery(Listing listing) {
+        Predicate predicate = ListingQuery.anyTokenIn(listing.tokens(), searchedColumns());
+        OrderSpecifier<Long> byPriority = QJpaAdminRule.jpaAdminRule.priority.asc();
+
+        JPAQuery<JpaAdminRule> query = new JPAQuery<JpaAdminRule>(em).from(QJpaAdminRule.jpaAdminRule);
+        query.where(predicate).orderBy(byPriority).offset(listing.offset());
+        Integer limit = listing.limit();
+        if (limit != null) {
+            query.limit(limit);
+        }
+        return query;
+    }
+
+    // The columns searched by AdminRuleSearch.matches
+    private static List<StringExpression> searchedColumns() {
+        QJpaAdminRuleIdentifier identifier = QJpaAdminRule.jpaAdminRule.identifier;
+        StringExpression access = QJpaAdminRule.jpaAdminRule.access.stringValue();
+        return List.of(identifier.username, identifier.rolename, identifier.workspace, access);
     }
 
     @Override

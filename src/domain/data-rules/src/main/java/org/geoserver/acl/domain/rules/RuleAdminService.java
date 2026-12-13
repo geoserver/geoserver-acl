@@ -6,11 +6,14 @@
  */
 package org.geoserver.acl.domain.rules;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.geoserver.acl.domain.filter.RuleQuery;
+import org.geoserver.acl.domain.listing.Listing;
+import org.geoserver.acl.domain.listing.Tokens;
 
 /**
  * Domain service for managing data access rules.
@@ -150,6 +153,14 @@ public interface RuleAdminService {
     Stream<Rule> getAll(RuleQuery<RuleFilter> query);
 
     /**
+     * Lists one page of rules for a rule table, see {@link RuleRepository#findAll(Listing)}.
+     *
+     * @param listing the search tokens and the position of the page
+     * @return the rules of the page
+     */
+    Stream<Rule> getAll(Listing listing);
+
+    /**
      * Finds a rule matching exact filter criteria.
      *
      * <p>Requires precise matching - wildcards (ANY filters) and default inclusions are not allowed.
@@ -182,6 +193,17 @@ public interface RuleAdminService {
      * @return number of matching rules
      */
     int count(RuleFilter filter);
+
+    /**
+     * Counts the rules matched by the tokens of a listing, see {@link RuleRepository#count(List)}.
+     *
+     * <p>A token is a non-blank text without whitespace, as given by {@link Tokens#split} for a search text.
+     *
+     * @param tokens the search tokens
+     * @return the number of matching rules
+     * @throws IllegalArgumentException if a token is {@code null}, blank or holds whitespace
+     */
+    int count(List<String> tokens);
 
     /**
      * Sets access limits for a LIMIT rule.

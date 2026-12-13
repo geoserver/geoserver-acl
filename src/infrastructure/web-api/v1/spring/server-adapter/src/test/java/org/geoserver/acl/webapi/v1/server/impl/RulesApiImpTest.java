@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -24,9 +25,11 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.geoserver.acl.config.webapi.v1.server.ApiServerConfiguration;
 import org.geoserver.acl.domain.adminrules.AdminRuleAdminService;
 import org.geoserver.acl.domain.filter.RuleQuery;
+import org.geoserver.acl.domain.listing.Listing;
 import org.geoserver.acl.domain.rules.InsertPosition;
 import org.geoserver.acl.domain.rules.Rule;
 import org.geoserver.acl.domain.rules.RuleAdminService;
@@ -105,7 +108,7 @@ class RulesApiImpTest {
         List<Rule> expected = List.of(Rule.allow(), Rule.deny());
         when(rules.getAll(expectedQuery)).thenReturn(expected.stream());
 
-        List<Rule> actual = assertList(() -> api.getRules(null, null), OK);
+        List<Rule> actual = assertList(() -> api.getRules(null, null, null, null), OK);
         assertThat(actual).isEqualTo(expected);
         verify(rules, times(1)).getAll(expectedQuery);
     }
@@ -116,6 +119,79 @@ class RulesApiImpTest {
         assertThat(response.getStatusCode()).isEqualTo(status);
         assertThat(response.getBody()).isNotNull();
         return response.getBody().stream().map(support::toModel).toList();
+    }
+
+    @Test
+    void listingRequest() {
+        Listing expected =
+                Listing.all().withTokens(List.of("cog", "roads")).withOffset(25).withLimit(25);
+        when(rules.getAll(expected)).thenReturn(Stream.of(Rule.allow().withId("7")));
+        when(rules.count(List.of("cog", "roads"))).thenReturn(26);
+
+        ResponseEntity<List<org.geoserver.acl.webapi.v1.model.Rule>> page = api.getRules(25, null, "cog roads", 25L);
+
+        assertThat(page.getStatusCode()).isEqualTo(OK);
+        assertThat(page.getBody())
+                .extracting(org.geoserver.acl.webapi.v1.model.Rule::getId)
+                .containsExactly("7");
+        assertThat(page.getHeaders().getFirst("X-ACL-MATCHES")).isEqualTo("26");
+        assertThat(page.getHeaders().getFirst("X-ACL-NEXTCURSOR")).isNull();
+    }
+
+    @Test
+    void listingDefaults() {
+        when(rules.getAll(Listing.all())).thenReturn(Stream.empty());
+        when(rules.count(List.of())).thenReturn(0);
+
+        ResponseEntity<List<org.geoserver.acl.webapi.v1.model.Rule>> page = api.getRules(null, null, null, 0L);
+
+        assertThat(page.getHeaders().getFirst("X-ACL-MATCHES")).isEqualTo("0");
+        verify(rules).getAll(Listing.all());
+    }
+
+    // a q of spaces is a listing request without tokens
+    @Test
+    void blankQueryListsAll() {
+        when(rules.getAll(Listing.all())).thenReturn(Stream.of(Rule.allow().withId("1")));
+        when(rules.count(List.of())).thenReturn(1);
+        ResponseEntity<List<org.geoserver.acl.webapi.v1.model.Rule>> page = api.getRules(null, null, "  ", null);
+        assertThat(page.getBody()).hasSize(1);
+        assertThat(page.getHeaders().getFirst("X-ACL-MATCHES")).isEqualTo("1");
+    }
+
+    @Test
+    void listingPastTheEnd() {
+        when(rules.getAll(Listing.all().withOffset(100).withLimit(25))).thenReturn(Stream.empty());
+        when(rules.count(List.of())).thenReturn(6);
+        ResponseEntity<List<org.geoserver.acl.webapi.v1.model.Rule>> page = api.getRules(25, null, null, 100L);
+        assertThat(page.getBody()).isEmpty();
+        assertThat(page.getHeaders().getFirst("X-ACL-MATCHES")).isEqualTo("6");
+    }
+
+    @Test
+    void limitZeroOnlyCounts() {
+        when(rules.count(List.of("cog"))).thenReturn(3);
+        ResponseEntity<List<org.geoserver.acl.webapi.v1.model.Rule>> page = api.getRules(0, null, "cog", null);
+        assertThat(page.getBody()).isEmpty();
+        assertThat(page.getHeaders().getFirst("X-ACL-MATCHES")).isEqualTo("3");
+        verify(rules, never()).getAll(any(Listing.class));
+    }
+
+    @Test
+    void badListingRequests() {
+        assertError(() -> api.getRules(null, "id1", "cog", null), BAD_REQUEST, "nextCursor");
+        assertError(() -> api.getRules(null, null, null, -1L), BAD_REQUEST, "offset");
+        assertError(() -> api.getRules(-1, null, "cog", null), BAD_REQUEST, "limit");
+    }
+
+    @Test
+    void plainListIsUnchanged() {
+        when(rules.getAll(any(RuleQuery.class)))
+                .thenReturn(Stream.of(Rule.allow().withId("1")));
+        ResponseEntity<List<org.geoserver.acl.webapi.v1.model.Rule>> page = api.getRules(2, null, null, null);
+        assertThat(page.getBody()).hasSize(1);
+        assertThat(page.getHeaders().getFirst("X-ACL-MATCHES")).isNull();
+        verify(rules, never()).getAll(any(Listing.class));
     }
 
     @Test
@@ -150,7 +226,7 @@ class RulesApiImpTest {
 
     @Test
     void testQueryRules_propagatesBadRequest() {
-        when(rules.getAll(any())).thenThrow(new IllegalArgumentException("bad query"));
+        when(rules.getAll(any(RuleQuery.class))).thenThrow(new IllegalArgumentException("bad query"));
 
         ResponseEntity<List<org.geoserver.acl.webapi.v1.model.Rule>> response = api.queryRules(null, null, null);
         assertThat(response.getStatusCode()).isEqualTo(BAD_REQUEST);

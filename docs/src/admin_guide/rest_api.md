@@ -38,6 +38,27 @@ curl -i -u admin:s3cr3t 'http://localhost:8080/acl/api/rules?limit=100'
 curl -i -u admin:s3cr3t 'http://localhost:8080/acl/api/rules?limit=100&nextCursor=<id>'
 ```
 
+A client showing a rule table reads it one page at a time with two more parameters:
+
+- `q`: the search text. The service splits it on whitespace into tokens.
+- `offset`: the number of rules to skip before the page. It defaults to 0.
+
+The rules of a page come in priority order, as in the plain list. `limit` sets the size of the page. The `X-ACL-MATCHES` response header holds the number of rules matching `q`, before paging. This request returns the first 25 rules mentioning `topp` or `roads`:
+
+```bash
+curl -i -u admin:s3cr3t 'http://localhost:8080/acl/api/rules?q=topp%20roads&offset=0&limit=25'
+```
+
+A token matches a rule when one of the columns of the rule contains it, ignoring case. The columns are `user`, `role`, `service`, `request`, `subfield`, `workspace`, `layer` and `access`. The service keeps a rule when one of the tokens matches it. Without tokens, it keeps all the rules. A property left out of a rule matches no token. The search does not look at the priority or the address range.
+
+In a request with `q` or `offset`, `limit=0` asks for the number of matches alone: the answer holds no rule, only the `X-ACL-MATCHES` header. `offset=0&limit=0` gives the number of rules. Without `q` and `offset`, `GET /rules?limit=0` returns an empty page without the `X-ACL-MATCHES` header. This request counts the rules mentioning `topp`:
+
+```bash
+curl -i -u admin:s3cr3t 'http://localhost:8080/acl/api/rules?q=topp&limit=0'
+```
+
+A request with `q` or `offset` cannot use `nextCursor`, and its answer has no `X-ACL-NEXTCURSOR` header. The service answers 400 to such a request with `nextCursor`, or with a negative `offset` or `limit`. The `X-Reason` response header gives the reason.
+
 ### Get a Rule
 
 ```bash
@@ -151,7 +172,7 @@ The export does not include the layer details of the rules. Read them with `GET 
 
 ## Workspace Admin Rules
 
-The workspace admin rules follow the same pattern under `/acl/api/adminrules`: `GET /adminrules`, `GET`, `PATCH` and `DELETE` on `/adminrules/id/{id}`, `POST /adminrules/query` and `POST /adminrules/query/count`. Their `access` is `ADMIN` or `USER`:
+The workspace admin rules follow the same pattern under `/acl/api/adminrules`: `GET /adminrules`, `GET`, `PATCH` and `DELETE` on `/adminrules/id/{id}`, `POST /adminrules/query` and `POST /adminrules/query/count`. `GET /adminrules` takes the `q` and `offset` parameters of [List Rules](#list-rules). The search looks at the columns `user`, `role`, `workspace` and `access`. The `access` of a workspace admin rule is `ADMIN` or `USER`:
 
 ```bash
 curl -u admin:s3cr3t -X POST \

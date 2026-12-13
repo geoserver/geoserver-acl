@@ -17,6 +17,8 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
 import org.geoserver.acl.domain.filter.RuleQuery;
+import org.geoserver.acl.domain.listing.Listing;
+import org.geoserver.acl.domain.listing.Tokens;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -147,6 +149,11 @@ public class RuleAdminServiceImpl implements RuleAdminService {
     }
 
     @Override
+    public Stream<Rule> getAll(@NonNull Listing listing) {
+        return ruleRepository.findAll(listing);
+    }
+
+    @Override
     public Optional<Rule> getRule(@NonNull RuleFilter filter) throws IllegalArgumentException {
         RuleQuery<RuleFilter> query = RuleQuery.of(filter).setLimit(2);
         List<Rule> found = ruleRepository.findAll(query).toList();
@@ -170,6 +177,12 @@ public class RuleAdminServiceImpl implements RuleAdminService {
     @Override
     public int count(@NonNull RuleFilter filter) {
         return ruleRepository.count(filter);
+    }
+
+    @Override
+    public int count(@NonNull List<String> tokens) {
+        List<String> validTokens = Tokens.requireValid(tokens);
+        return ruleRepository.count(validTokens);
     }
 
     // =========================================================================

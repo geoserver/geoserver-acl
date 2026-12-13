@@ -75,3 +75,31 @@ once, after a network failure or a 429 or 503 answer. See [HTTP Client](configur
 ### Empty Values
 
 An empty `geoserver.acl.client.*` value keeps the default, as when a deployment template sets a variable to nothing.
+
+## Java Client
+
+### Rule List Arguments
+
+`GET /rules` and `GET /adminrules` take two more parameters, `q` and `offset`, to search and page a rule table in
+priority order. See [List Rules](rest_api.md#list-rules). In the generated Java client, `gs-acl-webapi-v1-restclient`,
+`DataRulesApi.getRules` and `WorkspaceAdminRulesApi.findAllAdminRules` take two more arguments for them. Their
+`WithHttpInfo` and `WithResponseSpec` forms take them too. Code calling these methods must add the two arguments.
+With `null` for the two, a call gets the same answer as in 3.0.
+
+REST clients need no change. The Python and TypeScript clients need no change when called with named arguments, or
+with the optional arguments left out at the end. The GeoServer plugin needs no change either.
+
+The rule services of `gs-acl-webapi-v1-client-adapter`, used by the GeoServer plugin, also work against an ACL
+service older than 3.1.0, such as 3.0 or 3.1.0-RC1. Such a service ignores the two parameters, and the client then
+lists the rules in memory.
+
+### Rule Services
+
+`RuleAdminService` and `AdminRuleAdminService` have two more methods each, `getAll(Listing)` and `count(List)`. A
+class implementing these interfaces must add them.
+
+The repository ports `RuleRepository` and `AdminRuleRepository` have two more abstract methods each, `findAll(Listing)`
+and `count(List)`. A class implementing one of these ports must add them.
+
+Calls such as `count(null)`, and Mockito stubs such as `getAll(any())`, `findAll(any())` and `count(any())`, become
+ambiguous and need a typed argument, as in `count(any(RuleFilter.class))`. The GeoServer plugin has no such code.
