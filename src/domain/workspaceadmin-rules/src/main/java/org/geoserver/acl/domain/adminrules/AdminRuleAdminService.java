@@ -71,6 +71,7 @@ public interface AdminRuleAdminService {
      * @param priorityStart starting priority for the shift
      * @param offset how much to increase priorities by
      * @return number of rules updated, or -1 if no shift was needed
+     * @throws IllegalArgumentException if {@code offset} is below 1
      */
     int shift(long priorityStart, long offset);
 
