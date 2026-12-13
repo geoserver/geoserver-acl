@@ -12,6 +12,7 @@ import com.querydsl.core.CloseableIterator;
 import com.querydsl.core.types.Order;
 import com.querydsl.core.types.OrderSpecifier;
 import com.querydsl.core.types.Predicate;
+import com.querydsl.core.types.dsl.StringExpression;
 import com.querydsl.jpa.impl.JPAQuery;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityNotFoundException;
@@ -29,6 +30,7 @@ import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.geoserver.acl.domain.filter.RuleQuery;
 import org.geoserver.acl.domain.filter.predicate.IPAddressRangeFilter;
+import org.geoserver.acl.domain.listing.Listing;
 import org.geoserver.acl.domain.rules.InsertPosition;
 import org.geoserver.acl.domain.rules.Rule;
 import org.geoserver.acl.domain.rules.RuleEvent;
@@ -39,9 +41,11 @@ import org.geoserver.acl.domain.rules.RuleNotFoundException;
 import org.geoserver.acl.domain.rules.RuleRepository;
 import org.geoserver.acl.persistence.jpa.domain.JpaGrantType;
 import org.geoserver.acl.persistence.jpa.domain.JpaLayerDetails;
+import org.geoserver.acl.persistence.jpa.domain.JpaRule;
 import org.geoserver.acl.persistence.jpa.domain.JpaRuleIdentifier;
 import org.geoserver.acl.persistence.jpa.domain.JpaRuleRepository;
 import org.geoserver.acl.persistence.jpa.domain.QJpaRule;
+import org.geoserver.acl.persistence.jpa.domain.QJpaRuleIdentifier;
 import org.geoserver.acl.persistence.jpa.domain.TransactionReadOnly;
 import org.geoserver.acl.persistence.jpa.domain.TransactionRequired;
 import org.geoserver.acl.persistence.jpa.domain.TransactionSupported;
@@ -162,6 +166,52 @@ public class RuleRepositoryJpaAdaptor implements RuleRepository {
         if (filter.isEmpty()) return r -> true;
         IPAddressRangeFilter ipFilter = filter.get().getSourceAddress();
         return rule -> ipFilter.test(rule.identifier().addressRange());
+    }
+
+    @Override
+    @TransactionReadOnly
+    public Stream<Rule> findAll(@NonNull Listing listing) {
+        Integer limit = listing.limit();
+        if (limit != null && limit == 0) {
+            return Stream.empty();
+        }
+        CloseableIterator<JpaRule> iterator = listingQuery(listing).iterate();
+        try (Stream<JpaRule> stream = stream(iterator)) {
+            return stream.map(modelMapper::toModel).toList().stream();
+        }
+    }
+
+    @Override
+    public int count(@NonNull List<String> tokens) {
+        Predicate predicate = ListingQuery.anyTokenIn(tokens, searchedColumns());
+        return Math.toIntExact(jparepo.count(predicate));
+    }
+
+    private JPAQuery<JpaRule> listingQuery(Listing listing) {
+        Predicate predicate = ListingQuery.anyTokenIn(listing.tokens(), searchedColumns());
+        OrderSpecifier<Long> byPriority = QJpaRule.jpaRule.priority.asc();
+
+        JPAQuery<JpaRule> query = new JPAQuery<JpaRule>(em).from(QJpaRule.jpaRule);
+        query.where(predicate).orderBy(byPriority).offset(listing.offset());
+        Integer limit = listing.limit();
+        if (limit != null) {
+            query.limit(limit);
+        }
+        return query;
+    }
+
+    // The columns searched by RuleSearch.matches
+    private static List<StringExpression> searchedColumns() {
+        QJpaRuleIdentifier identifier = QJpaRule.jpaRule.identifier;
+        return List.of(
+                identifier.username,
+                identifier.rolename,
+                identifier.service,
+                identifier.request,
+                identifier.subfield,
+                identifier.workspace,
+                identifier.layer,
+                identifier.access.stringValue());
     }
 
     @Override

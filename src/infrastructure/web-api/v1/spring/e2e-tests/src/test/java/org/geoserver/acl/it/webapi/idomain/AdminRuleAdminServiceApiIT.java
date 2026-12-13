@@ -6,15 +6,21 @@ package org.geoserver.acl.it.webapi.idomain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
+import java.util.List;
 import org.geoserver.acl.domain.adminrules.AdminRule;
 import org.geoserver.acl.domain.adminrules.AdminRuleAdminService;
 import org.geoserver.acl.domain.adminrules.AdminRuleFilter;
 import org.geoserver.acl.domain.adminrules.AdminRuleNotFoundException;
+import org.geoserver.acl.domain.adminrules.AdminRuleRepository;
 import org.geoserver.acl.domain.filter.RuleQuery;
+import org.geoserver.acl.domain.listing.Listing;
 import org.geoserver.acl.it.webapi.support.ClientContextSupport;
 import org.geoserver.acl.it.webapi.support.IntegrationTestsApplication;
-import org.geoserver.acl.persistence.jpa.domain.JpaAdminRuleRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,10 +30,12 @@ import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.ApplicationContext;
 import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 /**
- * Checks that the workspace admin rule service reports the requests rejected by the API with an
- * {@link IllegalArgumentException}, like the data rule service does.
+ * Checks the workspace admin rule service of the Java client against a running service. Requests rejected by the API
+ * reach the caller as an {@link IllegalArgumentException}, like with the data rule service. Listings search and page
+ * through the API.
  */
 @DirtiesContext
 @SpringBootTest(
@@ -42,14 +50,20 @@ class AdminRuleAdminServiceApiIT {
 
     private @Autowired ApplicationContext serverContext;
     private @LocalServerPort int serverPort;
+    private @MockitoSpyBean AdminRuleAdminService serverAdminRules;
 
     private ClientContextSupport clientContext;
     private AdminRuleAdminService service;
 
+    private AdminRule a1;
+    private AdminRule a2;
+    private AdminRule a3;
+    private AdminRule a4;
+
     @BeforeEach
     void setUp() {
         clientContext = new ClientContextSupport().serverPort(serverPort).setUp();
-        serverContext.getBean(JpaAdminRuleRepository.class).deleteAll();
+        serverContext.getBean(AdminRuleRepository.class).deleteAll();
         service = clientContext.getAdminRuleAdminServiceClient();
     }
 
@@ -110,5 +124,82 @@ class AdminRuleAdminServiceApiIT {
     void firstMatchMalformedAddress() {
         AdminRuleFilter filter = AdminRuleFilter.any().setSourceAddress("BADIP");
         assertThrows(IllegalArgumentException.class, () -> service.getFirstMatch(filter));
+    }
+
+    @Test
+    void listsByToken() {
+        insertListingRules();
+        assertListing(search("EDIT"), a1);
+    }
+
+    @Test
+    void tokenMatchesAccess() {
+        insertListingRules();
+        assertListing(search("admin"), a1, a4);
+        assertListing(search("user"), a2, a3);
+    }
+
+    @Test
+    void addressesAreNotSearched() {
+        insertListingRules();
+        assertListing(search("10"));
+    }
+
+    @Test
+    void pagesByPosition() {
+        insertListingRules();
+        assertListing(Listing.all().withOffset(1).withLimit(2), a2, a3);
+    }
+
+    @Test
+    void countsMatches() {
+        insertListingRules();
+        assertThat(service.count(List.of())).isEqualTo(4);
+        assertThat(service.count(List.of("sf", "topp"))).isEqualTo(2);
+    }
+
+    // the rules go in by descending priority: a listing in insertion order would fail
+    @Test
+    void matchesFollowPriority() {
+        AdminRule third = service.insert(AdminRule.user().withPriority(30).withWorkspace("topp3"));
+        service.insert(AdminRule.user().withPriority(25).withWorkspace("sf"));
+        AdminRule second = service.insert(AdminRule.user().withPriority(20).withWorkspace("topp2"));
+        AdminRule first = service.insert(AdminRule.user().withPriority(10).withWorkspace("topp1"));
+        assertListing(search("topp"), first, second, third);
+        assertListing(search("topp").withOffset(1).withLimit(1), second);
+    }
+
+    // without the listing answer of the server, the client would read the plain list and list it in memory
+    @Test
+    void listingAnsweredByServer() {
+        insertListingRules();
+        Listing page = search("admin").withOffset(1).withLimit(1);
+        clearInvocations(serverAdminRules);
+
+        List<AdminRule> rules = service.getAll(page).toList();
+        int matches = service.count(List.of("admin"));
+
+        assertThat(rules).containsExactly(a4);
+        assertThat(matches).isEqualTo(2);
+        verify(serverAdminRules).getAll(page);
+        verify(serverAdminRules, never()).getAll(any(RuleQuery.class));
+    }
+
+    private void insertListingRules() {
+        a1 = service.insert(
+                AdminRule.admin().withPriority(1).withWorkspace("topp").withRolename("editors"));
+        a2 = service.insert(AdminRule.user().withPriority(2).withWorkspace("sf").withUsername("alice"));
+        a3 = service.insert(AdminRule.user().withPriority(3).withRolename("viewers"));
+        a4 = service.insert(
+                AdminRule.admin().withPriority(4).withWorkspace("cog").withAddressRange("10.0.0.0/8"));
+    }
+
+    private Listing search(String... tokens) {
+        return Listing.all().withTokens(List.of(tokens));
+    }
+
+    private void assertListing(Listing listing, AdminRule... expected) {
+        List<AdminRule> actual = service.getAll(listing).toList();
+        assertThat(actual).containsExactly(expected);
     }
 }

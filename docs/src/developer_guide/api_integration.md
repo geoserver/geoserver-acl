@@ -48,6 +48,7 @@ Requests presenting a role listed in `acl.security.headers.admin-roles` (default
 **GET** `/api/rules`
 
 *   Query Params: `limit`, `nextCursor` (cursor-based pagination)
+*   Query Params for a rule table: `q`, `offset`, with `limit` as the page size. A page holds the rules in priority order. The `X-ACL-MATCHES` response header gives the number of matches. See [List Rules](../admin_guide/rest_api.md#list-rules).
 
 #### Update Rule
 **PATCH** `/api/rules/id/{id}`

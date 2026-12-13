@@ -4,9 +4,17 @@
  */
 package org.geoserver.acl.it.webapi.idomain;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
+import java.util.List;
 import org.geoserver.acl.domain.filter.RuleQuery;
+import org.geoserver.acl.domain.listing.Listing;
+import org.geoserver.acl.domain.rules.Rule;
 import org.geoserver.acl.domain.rules.RuleAdminService;
 import org.geoserver.acl.domain.rules.RuleAdminServiceIT;
 import org.geoserver.acl.domain.rules.RuleFilter;
@@ -22,6 +30,7 @@ import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.ApplicationContext;
 import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 @DirtiesContext
 @SpringBootTest(
@@ -36,6 +45,7 @@ class RuleAdminServiceApiIT extends RuleAdminServiceIT {
 
     private @Autowired ApplicationContext serverContext;
     private @LocalServerPort int serverPort;
+    private @MockitoSpyBean RuleAdminService serverRules;
 
     private ClientContextSupport clientContext;
 
@@ -69,5 +79,23 @@ class RuleAdminServiceApiIT extends RuleAdminServiceIT {
     void countMalformedAddress() {
         RuleFilter filter = RuleFilter.any().setSourceAddress("BADIP");
         assertThrows(IllegalArgumentException.class, () -> ruleAdminService.count(filter));
+    }
+
+    // without the listing answer of the server, the client would read the plain list and list it in memory
+    @Test
+    void listingAnsweredByServer() {
+        ruleAdminService.insert(Rule.allow().withPriority(1).withLayer("roads1"));
+        Rule second = ruleAdminService.insert(Rule.allow().withPriority(2).withLayer("roads2"));
+        ruleAdminService.insert(Rule.allow().withPriority(3).withLayer("states"));
+        Listing page = Listing.all().withTokens(List.of("roads")).withOffset(1).withLimit(1);
+        clearInvocations(serverRules);
+
+        List<Rule> rules = ruleAdminService.getAll(page).toList();
+        int matches = ruleAdminService.count(List.of("roads"));
+
+        assertThat(rules).containsExactly(second);
+        assertThat(matches).isEqualTo(2);
+        verify(serverRules).getAll(page);
+        verify(serverRules, never()).getAll(any(RuleQuery.class));
     }
 }

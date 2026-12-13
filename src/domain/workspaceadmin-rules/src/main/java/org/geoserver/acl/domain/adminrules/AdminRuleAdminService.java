@@ -6,10 +6,13 @@
  */
 package org.geoserver.acl.domain.adminrules;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.geoserver.acl.domain.filter.RuleQuery;
+import org.geoserver.acl.domain.listing.Listing;
+import org.geoserver.acl.domain.listing.Tokens;
 
 /**
  * Domain service for managing workspace {@link AdminRule}s.
@@ -125,6 +128,14 @@ public interface AdminRuleAdminService {
     Stream<AdminRule> getAll(RuleQuery<AdminRuleFilter> query);
 
     /**
+     * Lists one page of rules for a rule table, see {@link AdminRuleRepository#findAll(Listing)}.
+     *
+     * @param listing the search tokens and the position of the page
+     * @return the rules of the page
+     */
+    Stream<AdminRule> getAll(Listing listing);
+
+    /**
      * Finds a rule by its priority.
      *
      * @param priority the priority to search for
@@ -146,6 +157,17 @@ public interface AdminRuleAdminService {
      * @return number of matching rules
      */
     int count(AdminRuleFilter filter);
+
+    /**
+     * Counts the rules matched by the tokens of a listing, see {@link AdminRuleRepository#count(List)}.
+     *
+     * <p>A token is a non-blank text without whitespace, as given by {@link Tokens#split} for a search text.
+     *
+     * @param tokens the search tokens
+     * @return the number of matching rules
+     * @throws IllegalArgumentException if a token is {@code null}, blank or holds whitespace
+     */
+    int count(List<String> tokens);
 
     /**
      * Checks whether a rule exists.

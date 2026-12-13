@@ -16,6 +16,7 @@ import java.util.Set;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.geoserver.acl.domain.filter.RuleQuery;
+import org.geoserver.acl.domain.listing.Listing;
 import org.geoserver.acl.domain.rules.RuleAdminService;
 import org.geoserver.acl.domain.rules.RuleIdentifierConflictException;
 import org.geoserver.acl.domain.rules.RuleNotFoundException;
@@ -72,8 +73,43 @@ public class DataRulesApiDelegateImpl implements DataRulesApiDelegate {
     }
 
     @Override
-    public ResponseEntity<List<Rule>> getRules(Integer limit, String nextCursor) {
+    public ResponseEntity<List<Rule>> getRules(
+            @Nullable Integer limit, @Nullable String nextCursor, @Nullable String q, @Nullable Long offset) {
+        if (ListingParams.isListing(q, offset)) {
+            return getListing(limit, nextCursor, q, offset);
+        }
         return query(RuleQuery.of(limit, nextCursor));
+    }
+
+    private ResponseEntity<List<Rule>> getListing(
+            @Nullable Integer limit, @Nullable String nextCursor, @Nullable String q, @Nullable Long offset) {
+
+        if (nextCursor != null) {
+            return support.error(BAD_REQUEST, ListingParams.CURSOR_NOT_ALLOWED);
+        }
+        Listing listing;
+        try {
+            listing = ListingParams.parse(q, offset, limit);
+        } catch (IllegalArgumentException e) {
+            return support.error(BAD_REQUEST, e.getMessage());
+        }
+        return answerListing(listing);
+    }
+
+    private ResponseEntity<List<Rule>> answerListing(Listing listing) {
+        int matches = service.count(listing.tokens());
+        support.setPreferredGeometryEncoding();
+        List<Rule> page = readPage(listing);
+        return ResponseEntity.ok()
+                .header(ListingParams.MATCHES_HEADER, String.valueOf(matches))
+                .body(page);
+    }
+
+    private List<Rule> readPage(Listing listing) {
+        if (ListingParams.countsOnly(listing)) {
+            return List.of();
+        }
+        return service.getAll(listing).map(support::toApi).toList();
     }
 
     @Override

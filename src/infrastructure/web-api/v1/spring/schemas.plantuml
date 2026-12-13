@@ -174,7 +174,7 @@ class RulesApi{
     findOneRuleByPriority(Long): Rule
     getLayerDetailsByRuleId(String):LayerDetails
     getRuleById(String): Rule
-    getRules(Integer, String):List<Rule>
+    getRules(Integer, String, String, Long):List<Rule>
     queryRules(Integer, String, RuleFilter):List<Rule>
     ruleExistsById(String):Boolean
     setRuleAllowedStyles(String, Set<String>)
@@ -198,7 +198,7 @@ class AdminRulesApi{
     createAdminRule(AdminRule, InsertPosition)
     deleteAdminRuleById(String)
     findAdminRules(Integer, String, AdminRuleFilter)
-    findAllAdminRules(Integer, String)
+    findAllAdminRules(Integer, String, String, Long)
     findFirstAdminRule(AdminRuleFilter)
     findOneAdminRuleByPriority(Long)
     getAdminRuleById(String)

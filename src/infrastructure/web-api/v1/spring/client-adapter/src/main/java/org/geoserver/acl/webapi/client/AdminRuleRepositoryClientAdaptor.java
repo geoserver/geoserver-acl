@@ -17,10 +17,13 @@ import org.geoserver.acl.domain.adminrules.AdminRuleFilter;
 import org.geoserver.acl.domain.adminrules.AdminRuleIdentifierConflictException;
 import org.geoserver.acl.domain.adminrules.AdminRuleNotFoundException;
 import org.geoserver.acl.domain.adminrules.AdminRuleRepository;
+import org.geoserver.acl.domain.adminrules.AdminRuleSearch;
 import org.geoserver.acl.domain.adminrules.InsertPosition;
 import org.geoserver.acl.domain.filter.RuleQuery;
+import org.geoserver.acl.domain.listing.Listing;
 import org.geoserver.acl.webapi.v1.client.WorkspaceAdminRulesApi;
 import org.geoserver.acl.webapi.v1.mapper.AclApiModelMapper;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.HttpClientErrorException;
 
 @RequiredArgsConstructor
@@ -28,6 +31,7 @@ class AdminRuleRepositoryClientAdaptor implements AdminRuleRepository {
 
     private final @NonNull WorkspaceAdminRulesApi apiClient;
     private final @NonNull AclApiModelMapper mapper = new AclApiModelMapper();
+    private final ListingProtocol listingProtocol = new ListingProtocol();
 
     @Override
     public AdminRule create(AdminRule rule, InsertPosition position) {
@@ -75,7 +79,8 @@ class AdminRuleRepositoryClientAdaptor implements AdminRuleRepository {
     public Stream<AdminRule> findAll() {
         Integer limit = null;
         String nextCursor = null;
-        return apiClient.findAllAdminRules(limit, nextCursor).stream().map(this::map);
+        return apiClient.findAllAdminRules(limit, nextCursor, null, null).stream()
+                .map(this::map);
     }
 
     @Override
@@ -92,6 +97,47 @@ class AdminRuleRepositoryClientAdaptor implements AdminRuleRepository {
             throw new IllegalArgumentException(reason(e), e);
         }
         return rules.stream().map(this::map);
+    }
+
+    @Override
+    public Stream<AdminRule> findAll(Listing listing) {
+        ResponseEntity<List<org.geoserver.acl.webapi.v1.model.AdminRule>> response = requestPage(listing);
+        if (!ListingProtocol.isListingAnswer(response)) {
+            listingProtocol.warnOnceOfOlderService();
+            return listInMemory(listing);
+        }
+        List<org.geoserver.acl.webapi.v1.model.AdminRule> page = response.getBody();
+        return page.stream().map(this::map);
+    }
+
+    @Override
+    public int count(List<String> tokens) {
+        ResponseEntity<List<org.geoserver.acl.webapi.v1.model.AdminRule>> response = requestCount(tokens);
+        if (!ListingProtocol.isListingAnswer(response)) {
+            listingProtocol.warnOnceOfOlderService();
+            return countInMemory(tokens);
+        }
+        return ListingProtocol.matches(response);
+    }
+
+    private ResponseEntity<List<org.geoserver.acl.webapi.v1.model.AdminRule>> requestPage(Listing listing) {
+        String query = ListingProtocol.query(listing.tokens());
+        return apiClient.findAllAdminRulesWithHttpInfo(listing.limit(), null, query, listing.offset());
+    }
+
+    private ResponseEntity<List<org.geoserver.acl.webapi.v1.model.AdminRule>> requestCount(List<String> tokens) {
+        String query = ListingProtocol.query(tokens);
+        return apiClient.findAllAdminRulesWithHttpInfo(0, null, query, 0L);
+    }
+
+    private Stream<AdminRule> listInMemory(Listing listing) {
+        Stream<AdminRule> matches = findAll().filter(rule -> AdminRuleSearch.matches(rule, listing.tokens()));
+        return listing.page(matches);
+    }
+
+    private int countInMemory(List<String> tokens) {
+        Stream<AdminRule> matches = findAll().filter(rule -> AdminRuleSearch.matches(rule, tokens));
+        return Math.toIntExact(matches.count());
     }
 
     @Override

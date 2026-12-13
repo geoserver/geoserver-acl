@@ -18,10 +18,12 @@ import lombok.RequiredArgsConstructor;
 import org.geoserver.acl.domain.adminrules.AdminRuleAdminService;
 import org.geoserver.acl.domain.adminrules.AdminRuleIdentifierConflictException;
 import org.geoserver.acl.domain.filter.RuleQuery;
+import org.geoserver.acl.domain.listing.Listing;
 import org.geoserver.acl.webapi.v1.model.AdminRule;
 import org.geoserver.acl.webapi.v1.model.AdminRuleFilter;
 import org.geoserver.acl.webapi.v1.model.AdminRuleProperties;
 import org.geoserver.acl.webapi.v1.model.InsertPosition;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
 
 @RequiredArgsConstructor
@@ -73,8 +75,42 @@ public class WorkspaceAdminRulesApiDelegateImpl implements WorkspaceAdminRulesAp
         return ResponseEntity.ok(service.exists(id));
     }
 
-    public @Override ResponseEntity<List<AdminRule>> findAllAdminRules(Integer limit, String nextCursor) {
+    public @Override ResponseEntity<List<AdminRule>> findAllAdminRules(
+            @Nullable Integer limit, @Nullable String nextCursor, @Nullable String q, @Nullable Long offset) {
+        if (ListingParams.isListing(q, offset)) {
+            return getListing(limit, nextCursor, q, offset);
+        }
         return query(RuleQuery.of(limit, nextCursor));
+    }
+
+    private ResponseEntity<List<AdminRule>> getListing(
+            @Nullable Integer limit, @Nullable String nextCursor, @Nullable String q, @Nullable Long offset) {
+
+        if (nextCursor != null) {
+            return support.error(BAD_REQUEST, ListingParams.CURSOR_NOT_ALLOWED);
+        }
+        Listing listing;
+        try {
+            listing = ListingParams.parse(q, offset, limit);
+        } catch (IllegalArgumentException e) {
+            return support.error(BAD_REQUEST, e.getMessage());
+        }
+        return answerListing(listing);
+    }
+
+    private ResponseEntity<List<AdminRule>> answerListing(Listing listing) {
+        int matches = service.count(listing.tokens());
+        List<AdminRule> page = readPage(listing);
+        return ResponseEntity.ok()
+                .header(ListingParams.MATCHES_HEADER, String.valueOf(matches))
+                .body(page);
+    }
+
+    private List<AdminRule> readPage(Listing listing) {
+        if (ListingParams.countsOnly(listing)) {
+            return List.of();
+        }
+        return service.getAll(listing).map(support::toApi).toList();
     }
 
     public @Override ResponseEntity<AdminRule> findFirstAdminRule(AdminRuleFilter adminRuleFilter) {

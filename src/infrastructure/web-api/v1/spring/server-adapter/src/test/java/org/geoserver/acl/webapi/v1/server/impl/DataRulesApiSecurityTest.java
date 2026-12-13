@@ -68,7 +68,7 @@ class DataRulesApiSecurityTest {
     void rulesApiNoSecuritySetUp() {
         assertAuthCredentialsNotFound(() -> rulesApi.getLayerDetailsByRuleId("id"));
         assertAuthCredentialsNotFound(() -> rulesApi.getRuleById("id1"));
-        assertAuthCredentialsNotFound(() -> rulesApi.getRules(null, null));
+        assertAuthCredentialsNotFound(() -> rulesApi.getRules(null, null, null, null));
         assertAuthCredentialsNotFound(rulesApi::countAllRules);
         assertAuthCredentialsNotFound(() -> rulesApi.countRules(new RuleFilter()));
         assertAuthCredentialsNotFound(() -> rulesApi.createRule(new Rule(), InsertPosition.FIXED));
@@ -92,7 +92,7 @@ class DataRulesApiSecurityTest {
         assertAuthCredentialsNotFound(() -> adminRulesApi.createAdminRule(new AdminRule(), InsertPosition.FIXED));
         assertAuthCredentialsNotFound(() -> adminRulesApi.deleteAdminRuleById("1"));
         assertAuthCredentialsNotFound(() -> adminRulesApi.findAdminRules(1, "", new AdminRuleFilter()));
-        assertAuthCredentialsNotFound(() -> adminRulesApi.findAllAdminRules(null, null));
+        assertAuthCredentialsNotFound(() -> adminRulesApi.findAllAdminRules(null, null, null, null));
         assertAuthCredentialsNotFound(() -> adminRulesApi.findFirstAdminRule(new AdminRuleFilter()));
         assertAuthCredentialsNotFound(() -> adminRulesApi.findOneAdminRuleByPriority(1L));
         assertAuthCredentialsNotFound(() -> adminRulesApi.getAdminRuleById("1"));
@@ -153,7 +153,7 @@ class DataRulesApiSecurityTest {
     void assertRulesApiReadOnlyMethodsAllowed() {
         rulesApi.getLayerDetailsByRuleId("id");
         rulesApi.getRuleById("id1");
-        rulesApi.getRules(null, null);
+        rulesApi.getRules(null, null, null, null);
         rulesApi.countAllRules();
         rulesApi.countRules(new RuleFilter());
         rulesApi.findOneRuleByPriority(1L);
@@ -206,7 +206,7 @@ class DataRulesApiSecurityTest {
             adminRulesApi.countAdminRules(new AdminRuleFilter());
             adminRulesApi.countAllAdminRules();
             adminRulesApi.findAdminRules(1, "", new AdminRuleFilter());
-            adminRulesApi.findAllAdminRules(null, null);
+            adminRulesApi.findAllAdminRules(null, null, null, null);
             adminRulesApi.findFirstAdminRule(new AdminRuleFilter());
             adminRulesApi.findOneAdminRuleByPriority(1L);
             adminRulesApi.getAdminRuleById("1");

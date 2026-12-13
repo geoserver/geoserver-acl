@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import jakarta.persistence.EntityManagerFactory;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -19,6 +20,7 @@ import org.geolatte.geom.codec.Wkt;
 import org.geoserver.acl.config.persistence.jpa.AuthorizationJPAPropertiesTestConfiguration;
 import org.geoserver.acl.config.persistence.jpa.JPAIntegrationConfiguration;
 import org.geoserver.acl.domain.filter.RuleQuery;
+import org.geoserver.acl.domain.listing.Listing;
 import org.geoserver.acl.domain.rules.CatalogMode;
 import org.geoserver.acl.domain.rules.GrantType;
 import org.geoserver.acl.domain.rules.InsertPosition;
@@ -32,6 +34,8 @@ import org.geoserver.acl.domain.rules.RuleLimits;
 import org.geoserver.acl.domain.rules.RuleRepository;
 import org.geoserver.acl.domain.rules.SpatialFilterType;
 import org.geoserver.acl.persistence.jpa.domain.JpaRuleRepository;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,6 +52,7 @@ class RuleRepositoryJpaAdaptorTest {
 
     private @Autowired RuleRepository repo;
     private @Autowired JpaRuleRepository jpaRepo;
+    private @Autowired EntityManagerFactory emf;
 
     @BeforeEach
     void setup() {
@@ -166,6 +171,37 @@ class RuleRepositoryJpaAdaptorTest {
         assertThat(repo.count()).isZero();
         assertThat(repo.deleteById(r1.id())).isFalse();
         assertThat(repo.count()).isZero();
+    }
+
+    @Test
+    void listingLoadsOnlyThePage() {
+        for (int i = 1; i <= 6; i++) {
+            repo.create(Rule.allow().withPriority(i).withLayer("layer" + i), InsertPosition.FIXED);
+        }
+        Statistics statistics = hibernateStatistics();
+
+        Listing page = Listing.all().withOffset(2).withLimit(2);
+        List<Rule> rules = repo.findAll(page).toList();
+
+        assertThat(rules).extracting(Rule::priority).containsExactly(3L, 4L);
+        assertThat(statistics.getEntityLoadCount()).isEqualTo(2);
+    }
+
+    @Test
+    void countLoadsNoRule() {
+        repo.create(Rule.allow().withPriority(1).withLayer("cog"), InsertPosition.FIXED);
+        repo.create(Rule.allow().withPriority(2).withLayer("roads"), InsertPosition.FIXED);
+        Statistics statistics = hibernateStatistics();
+
+        assertThat(repo.count(List.of("cog"))).isEqualTo(1);
+        assertThat(statistics.getEntityLoadCount()).isZero();
+    }
+
+    private Statistics hibernateStatistics() {
+        Statistics statistics = emf.unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        statistics.clear();
+        return statistics;
     }
 
     private Rule addLimitsRule(int priority) {

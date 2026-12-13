@@ -4,9 +4,11 @@
  */
 package org.geoserver.acl.domain.adminrules;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 import org.geoserver.acl.domain.filter.RuleQuery;
+import org.geoserver.acl.domain.listing.Listing;
 
 /**
  * Persistence port for {@link AdminRule}s.
@@ -40,6 +42,23 @@ public interface AdminRuleRepository {
     Stream<AdminRule> findAll();
 
     Stream<AdminRule> findAll(RuleQuery<AdminRuleFilter> query);
+
+    /**
+     * Lists one page of rules for a rule table.
+     *
+     * <p>The rules matched by the tokens of the listing, as decided by {@link
+     * AdminRuleSearch#matches}, come in ascending priority order. The page skips the first {@code
+     * offset} matches and holds at most {@code limit} of them.
+     */
+    Stream<AdminRule> findAll(Listing listing);
+
+    /**
+     * Counts the rules matched by the tokens of a listing, as decided by {@link
+     * AdminRuleSearch#matches}.
+     *
+     * @return the number of matching rules, or of all the rules when there is no token
+     */
+    int count(List<String> tokens);
 
     Optional<AdminRule> findFirst(AdminRuleFilter adminRuleFilter);
 
