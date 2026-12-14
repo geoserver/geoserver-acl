@@ -4,12 +4,15 @@
  */
 package org.geoserver.acl.autoconfigure.messaging.bus;
 
+import io.micrometer.core.instrument.FunctionCounter;
+import io.micrometer.core.instrument.binder.MeterBinder;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.geoserver.acl.messaging.bus.RemoteAclRuleEventsBridge;
 import org.geoserver.acl.messaging.bus.RemoteRuleEvent;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigureAfter;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.rabbitmq.autoconfigure.RabbitAutoConfiguration;
 import org.springframework.boot.rabbitmq.autoconfigure.RabbitProperties;
@@ -21,6 +24,7 @@ import org.springframework.cloud.bus.event.Destination;
 import org.springframework.cloud.bus.jackson.RemoteApplicationEventScan;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 
 /**
@@ -37,6 +41,9 @@ import org.springframework.context.annotation.Import;
  * RabbitAutoConfiguration} is <b>excluded</b> via {@code spring.autoconfigure.exclude} in {@code
  * application.yml} and explicitly {@link Import @Import}ed here so it is only loaded when this
  * configuration's conditions are met.
+ *
+ * <p>With Micrometer present, the {@code acl.bus.send.failures} counter counts the rule changes stored but not sent
+ * over the bus, tagged {@code event=rule} or {@code event=adminrule}.
  *
  * @since 2.0
  * @see RemoteAclRuleEventsBridge
@@ -77,5 +84,27 @@ public class AclSpringCloudBusAutoConfiguration {
             Destination.Factory destinationFactory) {
 
         return new RemoteAclRuleEventsBridge(publisher, serviceMatcher, destinationFactory);
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(name = "io.micrometer.core.instrument.binder.MeterBinder")
+    static class SendFailureMetricConfiguration {
+
+        private static final String NAME = "acl.bus.send.failures";
+        private static final String DESCRIPTION = "Rule changes stored but not sent to the other instances";
+
+        @Bean
+        MeterBinder aclBusSendFailures(RemoteAclRuleEventsBridge bridge) {
+            return registry -> {
+                FunctionCounter.builder(NAME, bridge, RemoteAclRuleEventsBridge::ruleSendFailures)
+                        .description(DESCRIPTION)
+                        .tag("event", "rule")
+                        .register(registry);
+                FunctionCounter.builder(NAME, bridge, RemoteAclRuleEventsBridge::adminRuleSendFailures)
+                        .description(DESCRIPTION)
+                        .tag("event", "adminrule")
+                        .register(registry);
+            };
+        }
     }
 }

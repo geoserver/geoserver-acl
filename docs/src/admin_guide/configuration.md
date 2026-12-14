@@ -35,6 +35,10 @@ overrides them, and environment variables override both.
 | `geoserver.bus.enabled` | `GEOSERVER_BUS_ENABLED` | `false` | Publishes the rule changes on the event bus of GeoServer Cloud, through RabbitMQ. The services listening to the bus evict their cached decisions. |
 | `rabbitmq.host` | `RABBITMQ_HOST` | `rabbitmq` | Host of RabbitMQ, when the bus is enabled. `rabbitmq.port`, `rabbitmq.user`, `rabbitmq.password` and `rabbitmq.vhost` complete the connection. |
 
+The service stores a rule change before it sends it on the bus. If RabbitMQ cannot be reached, the change still
+succeeds. The service logs a warning and counts the change in the `acl.bus.send.failures` counter, tagged
+`event=rule` or `event=adminrule`. The services listening to the bus keep their cached decisions until these expire.
+
 ### Authentication
 
 The service authenticates its clients with HTTP Basic, against users listed in its configuration. It can also trust
