@@ -111,7 +111,7 @@ git push origin main
 ```
 
 This will:
-- Build Docker image tagged as `geoservercloud/geoserver-acl:3.1-SNAPSHOT`
+- Build Docker image tagged as `geoservercloud/geoserver-acl:4.0.0-SNAPSHOT`
 - Use the version defined in `pom.xml` (`${revision}` property)
 
 ## Version Information

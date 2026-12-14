@@ -17,7 +17,7 @@
   <name>GeoServer ACL in-process benchmarks</name>
   <description>JMH benchmarks of the authorization cache and of the geometry encodings of the API</description>
   <properties>
-    <acl.version>3.1-SNAPSHOT</acl.version>
+    <acl.version>4.0.0-SNAPSHOT</acl.version>
     <jmh.version>1.37</jmh.version>
     <maven.compiler.release>17</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
