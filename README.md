@@ -73,7 +73,7 @@ Docker images are available at [Docker Hub](https://hub.docker.com/r/geoservercl
 # Run with in-memory H2 database (development/testing only)
 docker run -p 8080:8080 \
   -e SPRING_PROFILES_ACTIVE=dev \
-  geoservercloud/geoserver-acl:3.0.0
+  geoservercloud/geoserver-acl:3.1.0
 ```
 
 The service will be available at:
@@ -115,7 +115,7 @@ services:
           memory: 2G
 
   acl:
-    image: geoservercloud/geoserver-acl:${TAG:-3.0.0}
+    image: geoservercloud/geoserver-acl:${TAG:-3.1.0}
     environment:
       - PG_HOST=acldb
       - PG_PORT=5432

@@ -40,14 +40,14 @@ make package
 Create a git tag with the release version:
 
 ```bash
-# Create the tag (e.g., 3.0.0)
-git tag 3.0.0
+# Create the tag (e.g., 3.1.0)
+git tag 3.1.0
 
 # Push the tag to GitHub
-git push origin 3.0.0
+git push origin 3.1.0
 ```
 
-**Note:** The tag name will be used as the version number. Use semantic versioning (e.g., `2.9.0`, `3.0.0-RC1`).
+**Note:** The tag name will be used as the version number. Use semantic versioning (e.g., `3.1.0`, `3.1.0-RC1`).
 
 ### 3. Docker Image Release (Automated)
 
@@ -65,7 +65,7 @@ Trigger the Jenkins job at build.geoserver.org:
 
 1. Navigate to the GeoServer ACL `geoserver-acl-release` job
 2. Click "Build with Parameters"
-3. Enter the tag name in the `TAG` parameter (e.g., `3.0.0`)
+3. Enter the tag name in the `TAG` parameter (e.g., `3.1.0`)
 4. Click "Build"
 
 The Jenkins job will:
@@ -78,7 +78,7 @@ The Jenkins job will:
 While artifacts are published automatically to Docker Hub and Maven Central, you should create a release entry on GitHub to host the changelog.
 
 1. Go to the [Releases page](https://github.com/geoserver/geoserver-acl/releases)
-2. Draft a new release using the tag you just pushed (e.g., `3.0.0`)
+2. Draft a new release using the tag you just pushed (e.g., `3.1.0`)
 3. Generate release notes (using the "Generate release notes" button) or paste the changelog
 4. Publish the release
 
@@ -88,7 +88,7 @@ After both processes complete, verify:
 
 **Docker Image:**
 ```bash
-docker pull geoservercloud/geoserver-acl:3.0.0
+docker pull geoservercloud/geoserver-acl:3.1.0
 ```
 
 **Maven Artifacts:**
