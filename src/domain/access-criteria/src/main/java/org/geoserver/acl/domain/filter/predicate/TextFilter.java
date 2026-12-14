@@ -7,6 +7,7 @@
 package org.geoserver.acl.domain.filter.predicate;
 
 import java.io.Serial;
+import java.util.Locale;
 import lombok.EqualsAndHashCode;
 
 /**
@@ -21,7 +22,8 @@ import lombok.EqualsAndHashCode;
  * </ul>
  *
  * <p>The {@code forceUppercase} flag normalizes text to uppercase for OGC service/request names
- * (WMS, WFS, GetMap, GetFeature) where the spec requires case-insensitive matching.
+ * (WMS, WFS, GetMap, GetFeature) where the spec requires case-insensitive matching, and for WPS
+ * process names. Such a filter matches a value regardless of its case.
  *
  * <p>{@link #setHeuristically(String)} parses inputs:
  * null -> DEFAULT, "*" -> ANY, other -> NAMEVALUE.
@@ -89,12 +91,12 @@ public class TextFilter extends RulePredicate<String> {
             this.type = FilterType.ANY;
         } else {
             this.type = FilterType.NAMEVALUE;
-            this.text = forceUppercase ? text.toUpperCase() : text;
+            this.text = forceUppercase ? upperCase(text) : text;
         }
     }
 
     public void setText(String name) {
-        this.text = forceUppercase ? name.toUpperCase() : name;
+        this.text = forceUppercase ? upperCase(name) : name;
         this.type = FilterType.NAMEVALUE;
     }
 
@@ -118,11 +120,21 @@ public class TextFilter extends RulePredicate<String> {
             case DEFAULT -> value == null;
             case NAMEVALUE -> {
                 if (isIncludeDefault()) {
-                    yield value == null || value.equals(getText());
+                    yield value == null || matchesText(value);
                 }
-                yield value != null && value.equals(getText());
+                yield value != null && matchesText(value);
             }
             default -> throw new IllegalArgumentException();
         };
+    }
+
+    private boolean matchesText(String value) {
+        String comparable = forceUppercase ? upperCase(value) : value;
+        return comparable.equals(getText());
+    }
+
+    // Locale.ROOT gives the same result in any JVM locale, and agrees with upper() in the database
+    private static String upperCase(String text) {
+        return text.toUpperCase(Locale.ROOT);
     }
 }

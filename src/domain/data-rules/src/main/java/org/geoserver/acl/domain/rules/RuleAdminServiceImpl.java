@@ -8,6 +8,7 @@
 package org.geoserver.acl.domain.rules;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -111,7 +112,7 @@ public class RuleAdminServiceImpl implements RuleAdminService {
     }
 
     private @Nullable String upperCase(@Nullable String s) {
-        return s == null ? null : s.toUpperCase();
+        return s == null ? null : s.toUpperCase(Locale.ROOT);
     }
 
     @Override
