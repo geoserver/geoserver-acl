@@ -76,30 +76,38 @@ once, after a network failure or a 429 or 503 answer. See [HTTP Client](configur
 
 An empty `geoserver.acl.client.*` value keeps the default, as when a deployment template sets a variable to nothing.
 
-## Java Client
+## REST API and Python Client
 
-### Rule List Arguments
+### Unknown Rule Ids
+
+When no rule has the id given in the path, the service answers 404 Not Found, as documented in the API spec. The 3.0
+service answered 400 Bad Request to these operations: reading or setting the layer details of a rule, setting its
+limits or its allowed styles, and swapping two data rules or two admin rules. The Python client raises
+`NotFoundException` for these answers instead of `BadRequestException`. Code catching `BadRequestException` for an
+unknown rule must catch `NotFoundException` instead.
+
+### Empty Answers
+
+Setting the layer details or the allowed styles of a rule, and swapping two admin rules, answer 204 No Content, as
+documented in the API spec. The 3.0 service answered 200 OK with an empty body. The Python client returns `None` in
+both cases.
+
+### Rule Updates
+
+The body of `PATCH /rules/id/{id}` and `PATCH /adminrules/id/{id}` may hold any subset of the rule properties. The
+service changes those properties and keeps the others. The 3.0 service rejected a body without `priority` and
+`access`. An update cannot set `priority` or `access` to null.
+
+In the Python client, `update_rule_by_id` takes a `RuleProperties` and `update_admin_rule` takes an
+`AdminRuleProperties`. `Rule` and `AdminRule` extend them: code sending back a rule read from the service needs no
+change. This call changes the layer of a rule and keeps its other properties:
+
+```python
+data_rules.update_rule_by_id(rule_id, RuleProperties(layer="roads"))
+```
+
+### Rule Lists
 
 `GET /rules` and `GET /adminrules` take two more parameters, `q` and `offset`, to search and page a rule table in
-priority order. See [List Rules](rest_api.md#list-rules). In the generated Java client, `gs-acl-webapi-v1-restclient`,
-`DataRulesApi.getRules` and `WorkspaceAdminRulesApi.findAllAdminRules` take two more arguments for them. Their
-`WithHttpInfo` and `WithResponseSpec` forms take them too. Code calling these methods must add the two arguments.
-With `null` for the two, a call gets the same answer as in 3.0.
-
-REST clients need no change. The Python and TypeScript clients need no change when called with named arguments, or
-with the optional arguments left out at the end. The GeoServer plugin needs no change either.
-
-The rule services of `gs-acl-webapi-v1-client-adapter`, used by the GeoServer plugin, also work against an ACL
-service older than 3.1.0, such as 3.0 or 3.1.0-RC1. Such a service ignores the two parameters, and the client then
-lists the rules in memory.
-
-### Rule Services
-
-`RuleAdminService` and `AdminRuleAdminService` have two more methods each, `getAll(Listing)` and `count(List)`. A
-class implementing these interfaces must add them.
-
-The repository ports `RuleRepository` and `AdminRuleRepository` have two more abstract methods each, `findAll(Listing)`
-and `count(List)`. A class implementing one of these ports must add them.
-
-Calls such as `count(null)`, and Mockito stubs such as `getAll(any())`, `findAll(any())` and `count(any())`, become
-ambiguous and need a typed argument, as in `count(any(RuleFilter.class))`. The GeoServer plugin has no such code.
+priority order. See [List Rules](rest_api.md#list-rules). The Python client takes them as two more optional arguments
+of `get_rules` and `find_all_admin_rules`. Existing calls need no change.
