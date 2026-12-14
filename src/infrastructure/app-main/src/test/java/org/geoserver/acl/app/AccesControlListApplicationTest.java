@@ -40,6 +40,7 @@ import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
+import org.springframework.boot.test.web.server.LocalManagementPort;
 import org.springframework.boot.tomcat.TomcatWebServer;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.cache.CacheManager;
@@ -65,6 +66,9 @@ class AccesControlListApplicationTest extends AbstractAccesControlListApplicatio
 
     @Autowired
     private CacheManager cacheManager;
+
+    @LocalManagementPort
+    private int managementPort;
 
     @Test
     void rootRedirectsToSwaggerUI() {
@@ -199,6 +203,28 @@ class AccesControlListApplicationTest extends AbstractAccesControlListApplicatio
         Map<?, ?> fromSmile = new ObjectMapper(new SmileFactory()).readValue(smile, Map.class);
 
         assertThat(fromSmile.keySet()).isEqualTo(fromJson.keySet());
+    }
+
+    // Prometheus scrapes the management port without credentials, as for the other GeoServer Cloud services
+    @Test
+    void prometheusMetrics() throws IOException, InterruptedException {
+        HttpResponse<String> response = scrape("/actuator/prometheus");
+
+        assertThat(response.statusCode()).isEqualTo(HttpStatus.OK.value());
+        assertThat(response.body()).contains("acl_authorization_timeouts_total");
+    }
+
+    @Test
+    void otherEndpointsNeedLogin() throws IOException, InterruptedException {
+        HttpResponse<String> response = scrape("/actuator/env");
+
+        assertThat(response.statusCode()).isEqualTo(HttpStatus.UNAUTHORIZED.value());
+    }
+
+    private HttpResponse<String> scrape(String path) throws IOException, InterruptedException {
+        URI uri = URI.create("http://localhost:" + managementPort + path);
+        HttpRequest request = HttpRequest.newBuilder(uri).GET().build();
+        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
     }
 
     /** Creates a rule limited to a polygon of 300 vertices, large enough for its responses to be compressed. */

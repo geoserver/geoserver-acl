@@ -199,25 +199,15 @@ If monitoring reveals performance issues:
 
 ### Prometheus Integration
 
-Spring Boot applications can expose Prometheus metrics:
-
-```yaml
-management:
-  metrics:
-    export:
-      prometheus:
-        enabled: true
-  endpoints:
-    web:
-      exposure:
-        include: prometheus
-```
-
-Access Prometheus metrics at:
+The service publishes its metrics in Prometheus format on the management port, without authentication, as it does for
+the health endpoint. Keep the management port off public networks. Prometheus scrapes:
 
 ```
 http://localhost:8081/actuator/prometheus
 ```
+
+Besides the JVM, HTTP and database pool metrics, the service publishes `acl_authorization_timeouts_total`,
+`acl_bus_send_failures_total` when the event bus is enabled, and the metrics of its authorization caches.
 
 ### Grafana Dashboards
 

@@ -70,7 +70,7 @@ public class AclServiceSecurityAutoConfiguration {
             http = http.httpBasic(withDefaults());
         }
 
-        http.authorizeHttpRequests(requests -> requests.requestMatchers("/actuator/health/**")
+        http.authorizeHttpRequests(requests -> requests.requestMatchers("/actuator/health/**", "/actuator/prometheus")
                 .permitAll()
                 .requestMatchers("/actuator/**")
                 .hasAuthority("ROLE_ADMIN")
