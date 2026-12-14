@@ -7,9 +7,11 @@ package org.geoserver.acl.autoconfigure.messaging.bus;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import io.micrometer.core.instrument.binder.MeterBinder;
 import org.geoserver.acl.messaging.bus.RemoteAclRuleEventsBridge;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.test.context.FilteredClassLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.cloud.bus.BusAutoConfiguration;
 import org.springframework.cloud.bus.BusBridge;
@@ -42,6 +44,24 @@ class AclSpringCloudBusAutoConfigurationTest {
         runner.withPropertyValues("geoserver.bus.enabled=true", "spring.cloud.bus.enabled=true")
                 .run(context -> {
                     assertThat(context).hasNotFailed().hasSingleBean(RemoteAclRuleEventsBridge.class);
+                });
+    }
+
+    @Test
+    void testSendFailureMetric() {
+        runner.withPropertyValues("geoserver.bus.enabled=true", "spring.cloud.bus.enabled=true")
+                .run(context -> {
+                    assertThat(context).hasNotFailed().hasBean("aclBusSendFailures");
+                });
+    }
+
+    @Test
+    void testNoMicrometer() {
+        runner.withPropertyValues("geoserver.bus.enabled=true", "spring.cloud.bus.enabled=true")
+                .withClassLoader(new FilteredClassLoader(MeterBinder.class))
+                .run(context -> {
+                    assertThat(context).hasNotFailed().hasSingleBean(RemoteAclRuleEventsBridge.class);
+                    assertThat(context).doesNotHaveBean("aclBusSendFailures");
                 });
     }
 

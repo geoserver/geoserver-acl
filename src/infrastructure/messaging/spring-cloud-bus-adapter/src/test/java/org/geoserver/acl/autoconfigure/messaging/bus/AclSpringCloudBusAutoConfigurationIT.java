@@ -6,6 +6,9 @@ package org.geoserver.acl.autoconfigure.messaging.bus;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import java.io.IOException;
+import java.net.ServerSocket;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -88,10 +91,10 @@ class AclSpringCloudBusAutoConfigurationIT {
 
     @BeforeEach
     void beforeEeach() {
-        app1Context = newApplicationContext("app:1");
+        app1Context = newApplicationContext("app:1", rabbitMQContainer.getAmqpPort());
         app1CapturedEvents = app1Context.getBean(EventCapture.class);
 
-        app2Context = newApplicationContext("app:2");
+        app2Context = newApplicationContext("app:2", rabbitMQContainer.getAmqpPort());
         app2CapturedEvents = app2Context.getBean(EventCapture.class);
     }
 
@@ -149,9 +152,40 @@ class AclSpringCloudBusAutoConfigurationIT {
         assertThat(publishedAsLocal).isEqualTo(adminEvent);
     }
 
-    private static ConfigurableApplicationContext newApplicationContext(String appName) {
+    // a rule change is acknowledged once stored: its propagation is best effort
+    @Test
+    void sendFailureNotRethrown() throws IOException {
+        RuleEvent ruleEvent = RuleEvent.deleted("r1");
+        AdminRuleEvent adminEvent = AdminRuleEvent.deleted("a1");
+        try (ConfigurableApplicationContext brokerDown = newApplicationContext("app:3", closedPort())) {
+            brokerDown.publishEvent(ruleEvent);
+            brokerDown.publishEvent(adminEvent);
+
+            EventCapture captured = brokerDown.getBean(EventCapture.class);
+            assertThat(captured.ruleEvents).containsExactly(ruleEvent);
+            assertThat(captured.adminRuleEvents).containsExactly(adminEvent);
+
+            MeterRegistry registry = brokerDown.getBean(MeterRegistry.class);
+            assertThat(sendFailures(registry, "rule")).isEqualTo(1);
+            assertThat(sendFailures(registry, "adminrule")).isEqualTo(1);
+        }
+    }
+
+    private static double sendFailures(MeterRegistry registry, String event) {
+        return registry.get("acl.bus.send.failures")
+                .tag("event", event)
+                .functionCounter()
+                .count();
+    }
+
+    private static int closedPort() throws IOException {
+        try (ServerSocket socket = new ServerSocket(0)) {
+            return socket.getLocalPort();
+        }
+    }
+
+    private static ConfigurableApplicationContext newApplicationContext(String appName, int amqpPort) {
         String host = rabbitMQContainer.getHost();
-        Integer amqpPort = rabbitMQContainer.getAmqpPort();
         log.info("#".repeat(100));
         log.info("Initializing application context {}, rabbit host: {}, port: {}", appName, host, amqpPort);
         SpringApplicationBuilder remoteAppBuilder = new SpringApplicationBuilder(EventCapture.class)
