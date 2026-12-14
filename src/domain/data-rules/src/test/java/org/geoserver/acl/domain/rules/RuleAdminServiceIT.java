@@ -319,6 +319,21 @@ public class RuleAdminServiceIT {
         assertThat(query(unmatched)).isEmpty();
     }
 
+    // Rules keep the case of their subfield, a WPS process name chosen in the GeoServer UI
+    @Test
+    void subfieldMatchIgnoresCase() {
+        Rule buffer = ruleAdminService.insert(Rule.deny().withPriority(1).withSubfield("JTS:buffer"));
+        Rule area = ruleAdminService.insert(Rule.deny().withPriority(2).withSubfield("JTS:AREA"));
+
+        RuleFilter byBuffer = new RuleFilter(SpecialFilterType.ANY).setSubfield("jts:Buffer");
+        RuleFilter byArea = new RuleFilter(SpecialFilterType.ANY).setSubfield("JTS:area");
+
+        assertThat(query(byBuffer)).containsExactly(buffer);
+        assertThat(query(byArea)).containsExactly(area);
+        Rule stored = ruleAdminService.get(buffer.id()).orElseThrow();
+        assertThat(stored.identifier().subfield()).isEqualTo("JTS:buffer");
+    }
+
     private List<Rule> query(RuleFilter filter) {
         return ruleAdminService.getAll(RuleQuery.of(filter)).toList();
     }

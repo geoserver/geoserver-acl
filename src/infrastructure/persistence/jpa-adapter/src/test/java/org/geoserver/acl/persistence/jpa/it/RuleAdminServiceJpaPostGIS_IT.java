@@ -8,7 +8,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 import java.util.Locale;
+import org.geoserver.acl.domain.filter.RuleQuery;
+import org.geoserver.acl.domain.filter.predicate.SpecialFilterType;
 import org.geoserver.acl.domain.rules.Rule;
+import org.geoserver.acl.domain.rules.RuleFilter;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -42,6 +45,21 @@ class RuleAdminServiceJpaPostGIS_IT extends RuleAdminServiceJpaIT {
         Locale.setDefault(Locale.forLanguageTag("tr"));
         try {
             assertThat(ruleAdminService.count(List.of("LIMIT"))).isEqualTo(1);
+        } finally {
+            Locale.setDefault(defaultLocale);
+        }
+    }
+
+    // a Turkish locale upper-cases the i of gs:Clip to a dotted capital, PostgreSQL does not
+    @Test
+    void processIgnoresJvmLocale() {
+        Rule clip = ruleAdminService.insert(Rule.deny().withPriority(1).withSubfield("gs:Clip"));
+        Locale defaultLocale = Locale.getDefault();
+        Locale.setDefault(Locale.forLanguageTag("tr"));
+        try {
+            RuleFilter byClip = new RuleFilter(SpecialFilterType.ANY).setSubfield("gs:Clip");
+            List<Rule> matches = ruleAdminService.getAll(RuleQuery.of(byClip)).toList();
+            assertThat(matches).containsExactly(clip);
         } finally {
             Locale.setDefault(defaultLocale);
         }

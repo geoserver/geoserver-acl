@@ -478,6 +478,21 @@ public abstract class AuthorizationServiceTest extends BaseAuthorizationServiceT
                 .isEqualTo(of(g1ip192, g1allow));
     }
 
+    // GeoServer sends WPS process names as declared by their factories, such as JTS:buffer
+    @Test
+    public void testMixedCaseProcessName() {
+        insert(Rule.deny()
+                .withPriority(10)
+                .withService("WPS")
+                .withRequest("Execute")
+                .withSubfield("JTS:buffer"));
+        insert(Rule.allow().withPriority(20));
+        AccessRequest request =
+                createRequest("user1").withService("WPS").withRequest("Execute").withSubfield("JTS:buffer");
+
+        assertEquals(DENY, authorizationService.getAccessInfo(request).grant());
+    }
+
     @Test
     public void testMalformedIPAddress() {
         insert(Rule.allow().withPriority(10).withRolename("g1").withAddressRange("10.10.100.0/24"));

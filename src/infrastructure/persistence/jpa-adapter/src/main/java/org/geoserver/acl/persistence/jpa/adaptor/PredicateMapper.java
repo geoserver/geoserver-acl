@@ -8,6 +8,7 @@ import com.querydsl.core.BooleanBuilder;
 import com.querydsl.core.types.Predicate;
 import com.querydsl.core.types.dsl.BooleanExpression;
 import com.querydsl.core.types.dsl.EnumPath;
+import com.querydsl.core.types.dsl.StringExpression;
 import com.querydsl.core.types.dsl.StringPath;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -92,7 +93,9 @@ class PredicateMapper {
 
         Predicate service = map(filter.getService(), qIdentifier.service);
         Predicate request = map(filter.getRequest(), qIdentifier.request);
-        Predicate subfield = map(filter.getSubfield(), qIdentifier.subfield);
+        // Rules keep the case of their subfield, a WPS process name chosen in the GeoServer UI.
+        // Service and request names are stored in upper case and need no conversion.
+        Predicate subfield = map(filter.getSubfield(), qIdentifier.subfield.upper());
 
         Predicate ws = map(filter.getWorkspace(), qIdentifier.workspace);
         Predicate layer = map(filter.getLayer(), qIdentifier.layer);
@@ -112,7 +115,7 @@ class PredicateMapper {
         return Optional.ofNullable(predicate);
     }
 
-    Predicate map(TextFilter filter, StringPath propertyPath) {
+    Predicate map(TextFilter filter, StringExpression propertyPath) {
         if (null == filter) return null;
 
         final FilterType type = filter.getType();
